@@ -12,7 +12,7 @@ STATE
   screen scrolled a page per key press (the scroll jitter). PTY test
   test_attention_in_place counts screen scrolls. Each frame is now one
   write inside DEC 2026 synchronized output (tam_tty_frame_begin/end).
-  Bug record: bugs/B4. Awaiting Fred's check in the installed build.
+  Bug record: bugs/B4, verified by Fred in the installed 0.4.9 build.
 
   0.4.8 on dev: --overlap is parsed with libtam's strict tam_parse_u64 (libtam P04).
 

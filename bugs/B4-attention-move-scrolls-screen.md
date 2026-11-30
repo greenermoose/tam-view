@@ -1,9 +1,9 @@
 # B4: Up and Down scroll the whole window a page per key press
 
-- **Status:** Fix available
+- **Status:** Verified
 - **Severity:** medium
 - **Affected versions:** 0.4.0 to 0.4.8
-- **Fixed in:** 0.4.9 (source)
+- **Fixed in:** 0.4.9
 - **Reported:** 2026-11-30, Fred
 - **Found by:** Fred, scrolling a Markdown file in tam-last
 
@@ -41,4 +41,5 @@ resize still starts a fresh frame. `paint()` now collects the frame
 and writes it at once inside DEC 2026 synchronized output
 (`tam_tty_frame_begin/end`). The PTY test `test_attention_in_place`
 counts screen scrolls and synchronized frames; it fails on 0.4.8 and
-passes on 0.4.9. Not yet checked by Fred in the installed build.
+passes on 0.4.9. Fred checked 0.4.9 (commit 0975808), installed in
+~/.local/bin, on 2026-11-30: scrolling with Up and Down no longer jitters.
