@@ -93,10 +93,9 @@ int main(int argc, char **argv)
                                !strncmp(arg, "--overlap=", 10))) {
             const char *value = arg[9] == '=' ? arg + 10
                               : i + 1 < argc ? argv[++i] : "";
-            char *end;
-            errno = 0;
-            unsigned long overlap = strtoul(value, &end, 10);
-            if (value[0] < '0' || value[0] > '9' || *end || errno == ERANGE) {
+            uint64_t overlap = 0;
+            if (tam_parse_u64(value, strlen(value), 10, 0, &overlap) != 0 ||
+                overlap > SIZE_MAX) {
                 fputs("tam-view: --overlap needs a nonnegative integer\n", stderr);
                 free(inputs);
                 return 2;
