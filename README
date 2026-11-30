@@ -37,7 +37,7 @@ BUILD AND TRY
     build/tam-view README
     build/tam-view -r README.md
     build/tam-view -R --ascii ROADMAP.md
-    build/tam-view --no-color sandbox/demo.md
+    build/tam-view --no-color playpen/demo.md
     build/tam-view README ROADMAP.md
     printf 'one\ntwo\n' | build/tam-view
     build/tam-view --raw -- filename
