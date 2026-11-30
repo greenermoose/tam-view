@@ -174,6 +174,12 @@ struct pager {
     bool keep_top;
     bool quit;
     int result;
+    // paint() collects a whole frame here and writes it at once, inside
+    // synchronized output, so the terminal never shows half a frame.
+    char *frame;
+    size_t frame_length;
+    size_t frame_capacity;
+    bool batching;
 };
 
 // Only the signal handler writes these flags and the wakeup byte.
@@ -220,7 +226,27 @@ static int signal_pipe(int fd[2])
 
 static int output(struct pager *p, const char *text)
 {
-    return tam_tty_write(&p->tty, text, strlen(text));
+    size_t length = strlen(text);
+    if (!p->batching)
+        return tam_tty_write(&p->tty, text, length);
+    if (length > p->frame_capacity - p->frame_length) {
+        size_t capacity = p->frame_capacity ? p->frame_capacity : 4096;
+        while (length > capacity - p->frame_length) {
+            if (capacity > SIZE_MAX / 2) {
+                errno = ENOMEM;
+                return -1;
+            }
+            capacity *= 2;
+        }
+        char *frame = realloc(p->frame, capacity);
+        if (!frame)
+            return -1;
+        p->frame = frame;
+        p->frame_capacity = capacity;
+    }
+    memcpy(p->frame + p->frame_length, text, length);
+    p->frame_length += length;
+    return 0;
 }
 
 static int cursor_move(struct pager *p, int n, char direction)
@@ -813,7 +839,7 @@ static void capture_viewport(struct pager *p)
     }
 }
 
-static int paint(struct pager *p)
+static int paint_frame(struct pager *p)
 {
     struct tam_position end;
     int state = build_page(p, &end);
@@ -929,6 +955,21 @@ static int paint(struct pager *p)
         old->valid = false; // The prompt line is already clear.
         p->quit = true;
     }
+    return 0;
+}
+
+static int paint(struct pager *p)
+{
+    p->frame_length = 0;
+    p->batching = true;
+    int result = paint_frame(p);
+    p->batching = false;
+    if (result < 0 || p->frame_length == 0)
+        return result;
+    if (tam_tty_frame_begin(&p->tty) < 0 ||
+        tam_tty_write(&p->tty, p->frame, p->frame_length) < 0 ||
+        tam_tty_frame_end(&p->tty) < 0)
+        return -1;
     return 0;
 }
 
@@ -1098,7 +1139,7 @@ static int switch_file(struct pager *p, size_t target)
     p->following = false;
     p->hold_eof = false;
     p->job = IDLE;
-    p->current.valid = false;
+    p->redraw = true;
     p->dirty = true;
     if (watch_active_file(p, true) < 0)
         return -1;
@@ -1159,7 +1200,7 @@ static int jump_to_anchor(struct pager *p, const char *frag, bool record_history
             p->attn = p->top;
             p->h_offset = 0;
             p->search.hit = -1;
-            p->current.valid = false;
+            p->redraw = true;
             catch_link_on_attn(p, 1);
             return 0;
         }
@@ -1314,7 +1355,7 @@ static int go_back(struct pager *p)
     p->attn = e.attn;
     p->h_offset = e.h_offset;
     p->search.hit = -1;
-    p->current.valid = false;
+    p->redraw = true;
     if (align(p, p->top, &p->top) < 0 || align(p, p->attn, &p->attn) < 0)
         return -1;
     catch_link_on_attn(p, 1);
@@ -1324,7 +1365,7 @@ static int go_back(struct pager *p)
 static int move_attn_down(struct pager *p)
 {
     if (step_link_on_row(p, 1)) {
-        p->current.valid = false;
+        p->redraw = true;
         return 0;
     }
     struct tam_position next;
@@ -1357,14 +1398,14 @@ static int move_attn_down(struct pager *p)
         }
     }
     catch_link_on_attn(p, 1);
-    p->current.valid = false;
+    p->redraw = true;
     return 0;
 }
 
 static int move_attn_up(struct pager *p)
 {
     if (step_link_on_row(p, -1)) {
-        p->current.valid = false;
+        p->redraw = true;
         return 0;
     }
     if (p->attn.byte == 0 && p->attn.tab_left == 0)
@@ -1376,7 +1417,7 @@ static int move_attn_up(struct pager *p)
     if (tam_position_compare(p->attn, p->top) < 0)
         p->top = p->attn;
     catch_link_on_attn(p, -1);
-    p->current.valid = false;
+    p->redraw = true;
     return 0;
 }
 
@@ -1429,7 +1470,7 @@ static int cycle_link(struct pager *p, int dir)
     }
     if (!in_view)
         p->top = p->attn;
-    p->current.valid = false;
+    p->redraw = true;
     return 0;
 }
 
@@ -1461,7 +1502,7 @@ static void start_search(struct pager *p, int direction, bool repeat)
         return;
     }
     s->highlight = true;
-    p->current.valid = false;
+    p->redraw = true;
     s->direction = direction;
 
     off_t anchor = repeat && s->hit >= 0 ? s->hit : p->top.byte;
@@ -1856,7 +1897,7 @@ static int step_job(struct pager *p)
         if (has_attention_line(p)) {
             p->attn = p->top;
             catch_link_on_attn(p, 1);
-            p->current.valid = false;
+            p->redraw = true;
         }
         p->scroll = true;
         p->dirty = true;
@@ -1888,7 +1929,7 @@ advance_eof:
             if (has_attention_line(p)) {
                 p->attn = p->top;
                 catch_link_on_attn(p, 1);
-                p->current.valid = false;
+                p->redraw = true;
             }
             break;
         }
@@ -1967,7 +2008,7 @@ static int handle_mark_prompt(struct pager *p, tam_key_event_t key, int c,
         return 0;
     p->top = target.pos;
     p->h_offset = target.h_offset;
-    p->current.valid = false;
+    p->redraw = true;
     p->search.hit = -1;
     return align(p, p->top, &p->top);
 }
@@ -2047,22 +2088,22 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         }
         if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {
             p->prompt = COMMAND;
-            p->current.valid = false;
+            p->redraw = true;
             return 0;
         }
         if (key.type == TAM_KEY_DOWN || c == 'j' || key.type == TAM_KEY_ENTER) {
             p->help_offset++;
-            p->current.valid = false;
+            p->redraw = true;
         } else if (key.type == TAM_KEY_UP || c == 'k') {
             if (p->help_offset > 0)
                 p->help_offset--;
-            p->current.valid = false;
+            p->redraw = true;
         } else if (key.type == TAM_KEY_PAGE_DOWN || c == ' ') {
             p->help_offset += p->height;
-            p->current.valid = false;
+            p->redraw = true;
         } else if (key.type == TAM_KEY_PAGE_UP || c == 'b') {
             p->help_offset = p->help_offset > p->height ? p->help_offset - p->height : 0;
-            p->current.valid = false;
+            p->redraw = true;
         }
         return 0;
     }
@@ -2092,7 +2133,7 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         } else if (p->search.highlight) {
             p->search.highlight = false;
             p->search.hit = -1;
-            p->current.valid = false;
+            p->redraw = true;
             p->message = "Highlight cleared";
         }
         p->count = 0;
@@ -2148,7 +2189,7 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         p->job = PAGE_FORWARD;
         if (p->search.hit >= 0) {
             p->search.hit = -1;
-            p->current.valid = false;
+            p->redraw = true;
         }
         return 0;
     } else if (key.type == TAM_KEY_PAGE_UP || c == 'b') {
@@ -2166,11 +2207,11 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         } else {
             p->h_offset = p->h_offset > step ? p->h_offset - step : 0;
         }
-        p->current.valid = false;
+        p->redraw = true;
         return align(p, p->top, &p->top);
     } else if (c == 'S') {
         p->chop = !p->chop;
-        p->current.valid = false;
+        p->redraw = true;
         p->message = p->chop ? "Chop long lines" : "Wrap long lines";
         return align(p, p->top, &p->top);
     } else if (c == 'R') {
@@ -2188,20 +2229,20 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         p->h_offset = 0;
         p->search.hit = -1;
         p->focused_link = -1;
-        p->current.valid = false;
+        p->redraw = true;
         catch_link_on_attn(p, 1);
         if (!p->message)
             p->message = cur->render_mode ? "Render mode" : "Raw mode";
         return 0;
     } else if (c == 'C') {
         p->opts.color = !p->opts.color;
-        p->current.valid = false;
+        p->redraw = true;
         p->message = p->opts.color ? "Color on" : "Color off";
         return 0;
     } else if (c == 'g' && count == 0) {
         p->prompt = HELP;
         p->help_offset = 0;
-        p->current.valid = false;
+        p->redraw = true;
         return 0;
     } else if ((c == 'g' && count > 0) || key.type == TAM_KEY_HOME || c == '<') {
         save_jump_mark(p);
@@ -2214,7 +2255,7 @@ static int handle_key(struct pager *p, tam_key_event_t key)
             p->top = p->cursor;
             p->attn = p->cursor;
             catch_link_on_attn(p, 1);
-            p->current.valid = false;
+            p->redraw = true;
         }
     } else if (c == 'G' || key.type == TAM_KEY_END) {
         save_jump_mark(p);
@@ -2243,7 +2284,7 @@ static int handle_key(struct pager *p, tam_key_event_t key)
     } else if (c == 'h') {
         p->prompt = HELP;
         p->help_offset = 0;
-        p->current.valid = false;
+        p->redraw = true;
     }
 
     if (movement) {
@@ -2253,7 +2294,7 @@ static int handle_key(struct pager *p, tam_key_event_t key)
             if (attn_mode) {
                 p->attn = p->top;
                 catch_link_on_attn(p, -1);
-                p->current.valid = false;
+                p->redraw = true;
             }
         }
         if (movement > 0) {
@@ -2263,7 +2304,7 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         }
         if (p->search.hit >= 0) {
             p->search.hit = -1;
-            p->current.valid = false;
+            p->redraw = true;
         }
     }
     return 0;
@@ -2494,7 +2535,7 @@ static int run(struct pager *p, int wake)
                 }
                 catch_link_on_attn(p, 1);
                 restore_link_on_attn(p, previous_link);
-                p->current.valid = false;
+                p->redraw = true;
                 p->dirty = true;
             }
             if (p->following) {
@@ -2639,6 +2680,7 @@ cleanup:;
     free(p.next.text);
     free(p.history);
     free(p.pending_external);
+    free(p.frame);
     for (size_t i = 0; i < p.file_count; i++) {
         if (p.files[i].has_rendered) {
             tam_source_close(&p.files[i].rendered);

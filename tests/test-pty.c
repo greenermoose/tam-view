@@ -44,6 +44,9 @@ struct screen {
     bool osc8_on;
     int osc8_open_count;
     int osc8_close_count;
+    int scrolls; // line feeds at the bottom row that moved the screen up
+    bool private_mode; // a CSI ? sequence is being read
+    int sync_begin, sync_end; // DEC 2026 synchronized output brackets
 };
 
 struct terminal {
@@ -89,6 +92,24 @@ static void byte(struct screen *s, unsigned char c)
             s->number = 10 * s->number + (c - '0');
             return;
         }
+        if (c == '?' && !s->number && !s->private_mode) {
+            s->private_mode = true;
+            return;
+        }
+        if (s->private_mode) {
+            // Synchronized output is the only private mode the viewer
+            // sets, and it must never nest.
+            CHECK(s->number == 2026 && (c == 'h' || c == 'l'));
+            CHECK(c == 'h' ? s->sync_begin == s->sync_end
+                           : s->sync_begin == s->sync_end + 1);
+            if (c == 'h')
+                s->sync_begin++;
+            else
+                s->sync_end++;
+            s->private_mode = false;
+            s->escape = 0;
+            return;
+        }
         if (c == ';') {
             CHECK(s->sgr_nparams < 8);
             s->sgr_params[s->sgr_nparams++] = s->number;
@@ -131,6 +152,7 @@ static void byte(struct screen *s, unsigned char c)
     } else if (c == '\n') {
         if (++s->row == s->rows) {
             s->row--;
+            s->scrolls++;
             memmove(s->cell[0], s->cell[1], (size_t)(s->rows - 1) * sizeof(s->cell[0]));
             memset(s->cell[s->row], ' ', (size_t)s->cols);
             memmove(s->styled[0], s->styled[1], (size_t)(s->rows - 1) * sizeof(s->styled[0]));
@@ -549,6 +571,49 @@ static void test_pipe_page(const char *viewer)
     close_terminal(&t);
 }
 
+static void test_attention_in_place(const char *viewer)
+{
+    // B4: moving the attention line repaints the page in place. A full
+    // page printed below the old one scrolls the screen once per row,
+    // which the reader sees as the whole window jumping.
+    char md[] = "/tmp/tam-view-attn-XXXXXX.md";
+    int fd = mkstemps(md, 3);
+    CHECK(fd >= 0 && close(fd) == 0);
+    write_file(md, "# Head\n\nLine one\n\nLine two\n\nLine three\n\n"
+                   "Line four\n\nLine five\n\nLine six\n\nLine seven\n\n"
+                   "Line eight\n\nLine nine\n\n[Link](#head)\n");
+    struct terminal t = start_sized(viewer, "--ascii", md, -1, -1,
+                                    "xterm-256color", 6, 40, NULL);
+    expect(&t, 0, "Head");
+    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L1 "); i++)
+        drain(&t, 50);
+    CHECK(strstr(t.screen.cell[5], "L1 ") != NULL);
+
+    int before = t.screen.scrolls;
+    send_key(&t, "\033[B");
+    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L2 "); i++)
+        drain(&t, 50);
+    send_key(&t, "\033[A");
+    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L1 "); i++)
+        drain(&t, 50);
+    send_key(&t, "jjjjjjjjj");
+    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L10 "); i++)
+        drain(&t, 50);
+    CHECK(strstr(t.screen.cell[5], "L10 ") != NULL);
+    send_key(&t, "kkk");
+    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L7 "); i++)
+        drain(&t, 50);
+    CHECK(strstr(t.screen.cell[5], "L7 ") != NULL);
+    CHECK(t.screen.scrolls == before);
+    // Each frame arrives whole inside synchronized output.
+    CHECK(t.screen.sync_begin > 0 && t.screen.sync_begin == t.screen.sync_end);
+
+    send_key(&t, "q");
+    finish(&t, 0, 5);
+    close_terminal(&t);
+    CHECK(unlink(md) == 0);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -562,6 +627,7 @@ int main(int argc, char **argv)
     test_page_overlap(argv[1], path);
     test_short_screen(argv[1], path);
     test_pipe_page(argv[1]);
+    test_attention_in_place(argv[1]);
 
     write_file(path, "01 one\n02 two\n03 three\n04 four\n05 five\n"
                      "06 six\n07 needle.[x]\n08 eight\n09 nine\n"
