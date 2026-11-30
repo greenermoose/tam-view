@@ -2,9 +2,12 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-11-26, with W13
+Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
 
 STATE
+
+  0.4.7 on dev: built and tested against libtam 0.20.7, which is
+  now the floor (libtam work/W36).
 
   0.4.6 on dev: pause goes through libtam 0.14.1's tam_tty_job_stop
   (W12). 0.4.5: Ctrl+P pauses and Ctrl+Z (Undo) is a no-op (W11). 0.4.4
