@@ -1,0 +1,53 @@
+W14 COMPACT EMPTY INPUT AND PRESERVE OPOST
+
+Date: 2026-12-03
+AI harness: agy 1.5.23
+AI model: gemini-4-neon-medium
+Commits: the commit that adds this record
+
+GUIDANCE
+
+  Fred: "When I run agy --help | v or agy --help | less in tam-list v0.3.9,
+  I see the text very briefly and then it blanks. But if I run agy --help
+  | more I see the expected results. Please investigate why piping less
+  than a full screen to tam-view or less causes this bug in tam-last. Is
+  it a stdout stderr type of thing?"
+  Fred: "Would it make sense to change the behavior of tam-view in this
+  case when it is being used in a pipe? Can tam-view detect that? I think
+  it should not display a blank screen if it is piped nothing."
+  Fred: "Show a single status line on the current row (no blanking) and
+  wait for q" / "Apply the same empty-EOF behavior to named 0-byte files
+  too"
+  Fred: "Explain the difference between less (stderr looks normal) and
+  tam-view (stderr is scattered). Make tam-view work like less in this
+  case."
+  Fred: "Bump VERSION to 0.4.11"
+
+DONE
+
+  - Confirmed agy --help writes 0 bytes to stdout and 3554 bytes to stderr;
+    the blanking came from tam-view emitting body_rows blank lines on
+    0-byte input.
+  - Updated src/pager.c to defer painting while an open pipe has 0 bytes
+    (TAM_RENDER_WAIT) and to render 0-byte EOF inputs (pipes and named
+    files) in compact single-row mode on the current row without blanking
+    prior terminal output.
+  - Added keep_output_processing() in src/pager.c so tam-view preserves
+    the terminal's original c_oflag (OPOST/ONLCR) after entering raw mode
+    on startup and resume, preventing stderr staircasing from upstream
+    pipeline commands while keeping raw-input keys (Ctrl-C, Ctrl-Z,
+    Ctrl-P).
+  - Updated README, bumped VERSION and ROADMAP.md to 0.4.11, made the
+    right-aligned version column test in tests/test-pty.c length-aware,
+    and added test_empty_compact() covering open empty pipes, concurrent
+    bare-LF stderr, 0-byte EOF, -E, named 0-byte files, and watch growth.
+  - Verified with make, make test (PTY: ok, CLI: ok), and make sanitize
+    (ASan + UBSan); installed dev build to ~/.local/bin/tam-view.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - Ready for packaging/next stage when Fred calls for it.

@@ -50,6 +50,7 @@ struct frame {
     bool valid;
     bool document;
     bool at_eof;
+    bool compact;
 };
 
 struct mark {
@@ -888,41 +889,60 @@ static int paint_frame(struct pager *p)
 
     struct frame *old = &p->current;
     struct frame *f = &p->next;
-    int body_rows = p->tty.rows - 1;
-    bool single_row = body_rows == 0 && f->count > 0;
-    int first = 0;
-    bool scrolling = !p->redraw && old->valid && old->document && f->document &&
-                     body_rows > 0 && old->count == body_rows && f->count > 0 &&
-                     (tam_position_equal(f->rows[0], old->rows[0]) ||
-                      (p->scroll && tam_position_compare(f->rows[0], old->rows[0]) > 0));
-    if (scrolling) {
-        for (int i = 0; i < old->count; i++) {
-            if (tam_position_equal(old->rows[i], f->rows[0])) {
-                first = old->count - i;
-                break;
-            }
-        }
-        if (first > f->count)
-            scrolling = false;
-    }
-    if (!scrolling) {
-        first = 0;
-        if (old->valid && cursor_move(p, body_rows, 'A') < 0)
-            return -1;
+    bool empty_wait = f->document && f->count == 0 && state == TAM_RENDER_WAIT &&
+                      !old->valid && p->prompt == COMMAND && !p->message &&
+                      !p->following;
+    if (empty_wait) {
+        p->dirty = false;
+        p->scroll = false;
+        p->redraw = false;
+        p->keep_top = false;
+        p->waiting = true;
+        return 0;
     }
 
-    for (int i = first; i < f->count; i++) {
-        if (output(p, "\r\033[K") < 0 ||
-            output(p, f->text + i * f->stride) < 0 ||
-            (!single_row && output(p, "\r\n") < 0))
+    int body_rows = p->tty.rows - 1;
+    bool compact = f->document && f->count == 0 && (!old->valid || old->compact);
+    bool single_row = !compact && body_rows == 0 && f->count > 0;
+    if (compact) {
+        if ((!final || old->valid) && output(p, "\r\033[K") < 0)
+            return -1;
+    } else {
+        int first = 0;
+        bool scrolling = !p->redraw && old->valid && !old->compact &&
+                         old->document && f->document &&
+                         body_rows > 0 && old->count == body_rows && f->count > 0 &&
+                         (tam_position_equal(f->rows[0], old->rows[0]) ||
+                          (p->scroll && tam_position_compare(f->rows[0], old->rows[0]) > 0));
+        if (scrolling) {
+            for (int i = 0; i < old->count; i++) {
+                if (tam_position_equal(old->rows[i], f->rows[0])) {
+                    first = old->count - i;
+                    break;
+                }
+            }
+            if (first > f->count)
+                scrolling = false;
+        }
+        if (!scrolling) {
+            first = 0;
+            if (old->valid && !old->compact && cursor_move(p, body_rows, 'A') < 0)
+                return -1;
+        }
+
+        for (int i = first; i < f->count; i++) {
+            if (output(p, "\r\033[K") < 0 ||
+                output(p, f->text + i * f->stride) < 0 ||
+                (!single_row && output(p, "\r\n") < 0))
+                return -1;
+        }
+        for (int i = f->count; i < body_rows; i++) {
+            if (output(p, "\r\033[K\r\n") < 0)
+                return -1;
+        }
+        if (!single_row && output(p, "\r\033[K") < 0)
             return -1;
     }
-    for (int i = f->count; i < body_rows; i++) {
-        if (output(p, "\r\033[K\r\n") < 0)
-            return -1;
-    }
-    if (!single_row && output(p, "\r\033[K") < 0)
-        return -1;
 
     if (!single_row && !final && !p->quit) {
         char line[SEARCH_SIZE + 80];
@@ -941,6 +961,7 @@ static int paint_frame(struct pager *p)
     old->valid = true;
     old->document = f->document;
     old->at_eof = eof_doc;
+    old->compact = compact;
     if (f->document && p->files[p->file_index].named && !p->opts.no_watch)
         capture_viewport(p);
 
@@ -953,6 +974,7 @@ static int paint_frame(struct pager *p)
         if (single_row && output(p, "\r\n") < 0)
             return -1;
         old->valid = false; // The prompt line is already clear.
+        old->compact = false;
         p->quit = true;
     }
     return 0;
@@ -2313,9 +2335,11 @@ static int handle_key(struct pager *p, tam_key_event_t key)
 static int refresh_size(struct pager *p)
 {
     ssize_t previous_link = p->focused_link;
-    if (p->current.valid && output(p, "\r\033[K\r\n") < 0)
+    if (p->current.valid &&
+        output(p, p->current.compact ? "\r\033[K" : "\r\033[K\r\n") < 0)
         return -1;
     p->current.valid = false;
+    p->current.compact = false;
     p->dirty = true;
     if (p->job == ADVANCE || p->job == PAGE_FORWARD)
         p->job = IDLE;
@@ -2341,6 +2365,17 @@ static int refresh_size(struct pager *p)
     return 0;
 }
 
+static int keep_output_processing(const tam_tty_t *tty)
+{
+    if (!tty->interactive || !tty->saved_termios)
+        return 0;
+    struct termios tio;
+    if (tcgetattr(tty->in_fd, &tio) < 0)
+        return -1;
+    tio.c_oflag = tty->saved.c_oflag;
+    return tcsetattr(tty->in_fd, TCSADRAIN, &tio);
+}
+
 static int suspend_view(struct pager *p)
 {
     if (p->current.valid && output(p, "\r\033[K") < 0)
@@ -2351,6 +2386,8 @@ static int suspend_view(struct pager *p)
         return -1;
     if (interrupted)
         return 0;
+    if (keep_output_processing(&p->tty) < 0)
+        return -1;
     tam_key_init(&p->keys);
     return refresh_size(p);
 }
@@ -2646,7 +2683,8 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
     }
 
     if (size_view(&p) == 0 && signal_pipe(wake) == 0 &&
-        tam_tty_raw(&p.tty, true) == 0) {
+        tam_tty_raw(&p.tty, true) == 0 &&
+        keep_output_processing(&p.tty) == 0) {
         /* Our signal pipe handles INT, TERM, HUP and QUIT; this covers
          * crashes and an exit that skips the cleanup below. */
         (void)tam_tty_install_restore(&p.tty);

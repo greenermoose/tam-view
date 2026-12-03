@@ -3,7 +3,7 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.9` (branch `dev`)
+- **Current version:** `0.4.11` (branch `dev`)
 - **Progress:** All 5 phases done (in maintenance)
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.

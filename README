@@ -5,7 +5,9 @@ from less and leaves the last page visible when you press q. At end of
 file it shows a message and waits for q (pass -E / --quit-at-eof to
 return automatically at EOF). File text starts at the top of the
 terminal, with blank rows below short files and short final pages.
-The shell prompt appears at the bottom when the viewer exits.
+Empty inputs show the status line on the current row without blanking
+prior terminal output, and open pipes wait for the first byte before
+painting. The shell prompt appears at the bottom when the viewer exits.
 
 Full-page navigation repeats two displayed rows for context in either
 direction. Use --overlap N (or --overlap=N) to set the number of repeated

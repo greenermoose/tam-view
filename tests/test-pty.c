@@ -435,13 +435,26 @@ static void test_watch(const char *viewer, const char *path)
     close_terminal(&t);
 }
 
+static void expect_blank(struct terminal *t, int row)
+{
+    for (int col = 0; col < t->screen.cols; col++) {
+        if (t->screen.cell[row][col] != ' ') {
+            fprintf(stderr, "wanted blank row %d, got [%s]\n", row, t->screen.cell[row]);
+            for (int i = 0; i < t->screen.rows; i++)
+                fprintf(stderr, "%d [%s]\n", i, t->screen.cell[i]);
+            CHECK(false);
+        }
+    }
+}
+
 static void test_pipe_follow(const char *viewer)
 {
     int stream[2];
     CHECK(pipe(stream) == 0);
     struct terminal t = start(viewer, "-", stream[0], stream[1]);
     close(stream[0]);
-    expect(&t, 3, "Waiting for input");
+    drain(&t, 100);
+    expect_blank(&t, 3);
     const char initial[] = "log1\nlog2\nlog3\nlog4\n";
     CHECK(write(stream[1], initial, sizeof(initial) - 1) == (ssize_t)sizeof(initial) - 1);
     expect(&t, 2, "log3");
@@ -455,12 +468,6 @@ static void test_pipe_follow(const char *viewer)
     finish(&t, 0, 3);
     close(stream[1]);
     close_terminal(&t);
-}
-
-static void expect_blank(struct terminal *t, int row)
-{
-    for (int col = 0; col < t->screen.cols; col++)
-        CHECK(t->screen.cell[row][col] == ' ');
 }
 
 static void test_page_overlap(const char *viewer, const char *path)
@@ -543,6 +550,109 @@ static void test_short_screen(const char *viewer, const char *path)
     send_key(&t, "q");
     finish(&t, 0, 0);
     close_terminal(&t);
+}
+
+static void test_empty_compact(const char *viewer)
+{
+    const char *prior = "stderr line 1\r\nstderr line 2\r\n";
+
+    // Open empty pipe: wait silently without blanking prior output; q exits cleanly.
+    int stream[2];
+    CHECK(pipe(stream) == 0);
+    struct terminal t = start_sized(viewer, "-", NULL, stream[0], stream[1],
+                                    "linux", 6, 44, prior);
+    close(stream[0]);
+    expect(&t, 0, "stderr line 1");
+    expect(&t, 1, "stderr line 2");
+    drain(&t, 120);
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
+    expect_blank(&t, 2);
+    send_key(&t, "q");
+    finish(&t, 0, 2);
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
+    close(stream[1]);
+    close_terminal(&t);
+
+    // Concurrent bare-LF stderr while tam-view is running must not staircase (OPOST kept on).
+    CHECK(pipe(stream) == 0);
+    t = start_sized(viewer, "-", NULL, stream[0], stream[1],
+                    "linux", 6, 44, NULL);
+    close(stream[0]);
+    for (int i = 0; i < 60; i++) {
+        struct termios now;
+        CHECK(tcgetattr(t.slave, &now) == 0);
+        if (!(now.c_lflag & ICANON)) {
+            CHECK((now.c_oflag & OPOST) == (t.initial.c_oflag & OPOST));
+            break;
+        }
+        drain(&t, 20);
+    }
+    const char err_text[] = "stderr line 1\nstderr line 2\n";
+    CHECK(write(t.slave, err_text, sizeof(err_text) - 1) == (ssize_t)sizeof(err_text) - 1);
+    CHECK(close(stream[1]) == 0);
+    expect(&t, 2, "End of file (q quit)");
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
+    send_key(&t, "q");
+    finish(&t, 0, 2);
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2") &&
+          contains(&t, 2, "shell>"));
+    close_terminal(&t);
+
+    // Empty pipe reaching EOF: show single status line on current row, no blanking.
+    CHECK(pipe(stream) == 0);
+    t = start_sized(viewer, "-", NULL, stream[0], stream[1],
+                    "linux", 6, 44, prior);
+    close(stream[0]);
+    CHECK(close(stream[1]) == 0);
+    expect(&t, 2, "End of file (q quit)");
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
+    expect_blank(&t, 3);
+    send_key(&t, "q");
+    finish(&t, 0, 2);
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2") &&
+          contains(&t, 2, "shell>"));
+    close_terminal(&t);
+
+    // Empty pipe with -E (--quit-at-eof): exit immediately without blanking.
+    CHECK(pipe(stream) == 0);
+    t = start_sized(viewer, "-E", "-", stream[0], stream[1],
+                    "linux", 6, 44, prior);
+    close(stream[0]);
+    CHECK(close(stream[1]) == 0);
+    finish(&t, 0, 2);
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2") &&
+          contains(&t, 2, "shell>"));
+    close_terminal(&t);
+
+    // Named 0-byte file: compact status on current row, and clean transition when appended.
+    char empty_path[] = "/tmp/tam-view-empty-XXXXXX";
+    int fd = mkstemp(empty_path);
+    CHECK(fd >= 0);
+    close(fd);
+
+    t = start_sized(viewer, empty_path, NULL, -1, -1,
+                    "linux", 6, 44, prior);
+    expect(&t, 2, "End of file (q quit)");
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
+    send_key(&t, "q");
+    finish(&t, 0, 2);
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2") &&
+          contains(&t, 2, "shell>"));
+    close_terminal(&t);
+
+    t = start_sized(viewer, empty_path, NULL, -1, -1,
+                    "linux", 6, 44, prior);
+    expect(&t, 2, "End of file (q quit)");
+    CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
+    write_file(empty_path, "arrived line\n");
+    expect(&t, 0, "arrived line");
+    expect(&t, 5, "End of file (q quit)");
+    send_key(&t, "q");
+    finish(&t, 0, 5);
+    CHECK(contains(&t, 0, "arrived line"));
+    close_terminal(&t);
+
+    CHECK(unlink(empty_path) == 0);
 }
 
 static void test_pipe_page(const char *viewer)
@@ -696,9 +806,9 @@ int main(int argc, char **argv)
 
     write_file(path, "");
     t = start(argv[1], path, -1, -1);
-    expect(&t, 3, "End of file (q quit)");
+    expect(&t, 0, "End of file (q quit)");
     send_key(&t, "q");
-    finish(&t, 0, 3);
+    finish(&t, 0, 0);
     close_terminal(&t);
 
     write_file(path, "first\nsecond\nthird\nfourth\nfifth\n");
@@ -732,7 +842,8 @@ int main(int argc, char **argv)
     CHECK(pipe(stream) == 0);
     t = start(argv[1], NULL, stream[0], stream[1]);
     close(stream[0]);
-    expect(&t, 3, "Waiting for input");
+    drain(&t, 100);
+    expect_blank(&t, 3);
     const char chunk[] = "alpha\nbeta\ngamma\ndelta\n";
     CHECK(write(stream[1], chunk, sizeof(chunk) - 1) == (ssize_t)sizeof(chunk) - 1);
     expect(&t, 2, "gamma");
@@ -993,9 +1104,10 @@ int main(int argc, char **argv)
         send_key(&t, "\033[B");
         drain(&t, 50);
         size(&t, 6, 60);
-        for (int i = 0; i < 60 && t.screen.cell[5][54] != 'v'; i++)
+        int vcol = 60 - (int)(1 + strlen(VIEW_VERSION));
+        for (int i = 0; i < 60 && t.screen.cell[5][vcol] != 'v'; i++)
             drain(&t, 50);
-        CHECK(t.screen.cell[5][54] == 'v');
+        CHECK(t.screen.cell[5][vcol] == 'v');
 
         // First press arms external link; any other key cancels it; two presses invoke xdg-open (B3).
         send_key(&t, "\033[C");
@@ -1107,6 +1219,7 @@ int main(int argc, char **argv)
         finish(&t, 0, 3);
         close_terminal(&t);
     }
+    test_empty_compact(argv[1]);
     CHECK(unlink(path) == 0);
     puts("PTY: ok");
     return 0;

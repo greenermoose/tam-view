@@ -2,9 +2,17 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
+Updated: 2026-12-03, tam-view 0.4.11 (work/W14-empty-input-and-opost)
 
 STATE
+
+  0.4.11 on dev: open pipes wait silently for the first byte before
+  painting, and 0-byte EOF inputs (both pipes and named files) show a
+  single status row on the current line without blanking prior terminal
+  output. Preserves the terminal's original c_oflag (OPOST/ONLCR) after
+  entering raw mode on startup and resume so concurrent stderr from
+  upstream pipeline commands aligns at column 0 without staircasing.
+  PTY test test_empty_compact covers all empty-input and stderr cases.
 
   0.4.9 on dev: moving the attention line (Up/Down, j/k, Tab, search,
   help, link history) in Markdown/HTML view repaints the page in place.
