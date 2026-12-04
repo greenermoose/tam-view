@@ -2,9 +2,12 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-03, tam-view 0.4.11 (work/W14-empty-input-and-opost)
+Updated: 2026-12-04, with W15
 
 STATE
+
+  Ported streaming and HTML stdin CLI checks off Python.
+  The CLI suite passed against the existing development binary.
 
   0.4.11 on dev: open pipes wait silently for the first byte before
   painting, and 0-byte EOF inputs (both pipes and named files) show a

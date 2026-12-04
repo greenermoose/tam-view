@@ -1,0 +1,23 @@
+W15 LUAJIT CLI TEST
+
+Date: 2026-12-04
+AI harness: codex 0.174.0
+AI model: gpt-6.2-sol
+Authorship: AI-assisted
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "Audit every Tamlinux repo for python scripts. The goal is to purge
+  python scripts from every single repo and replace them with LuaJIT
+  scripts."
+  Fred: "Implement the plan."
+
+DONE
+
+  Ported streaming and HTML stdin CLI checks off Python.
+  The CLI suite passed against the existing development binary.
+
+HANDOFF
+
+  See WHATNOW for the current project status.
