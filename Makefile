@@ -1,4 +1,4 @@
-LUAJIT ?= luajit
+LUA ?= lua
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 LIBTAM_PREFIX ?= $(HOME)/.local
@@ -40,7 +40,7 @@ $(BUILD)/test-pty: tests/test-pty.c VERSION | libtam-check
 # The renderer's own tests are in libtam (tests/test_render*.c).
 test: $(BUILD)/tam-view $(BUILD)/test-pty
 	$(BUILD)/test-pty $(BUILD)/tam-view
-	LUAJIT="$(LUAJIT)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
+	LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
 
 sanitize:
 	$(MAKE) BUILD=build/sanitize \

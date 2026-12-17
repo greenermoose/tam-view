@@ -82,7 +82,7 @@ TERM=dumb "$bin" -R --ascii sample.html > html_out
 grep -F '"hi"' html_out >/dev/null
 
 # Stream more than a pipe buffer, pause, then verify the tail reaches the renderer.
-"${LUAJIT:-luajit}" -e '
+"${LUA:-lua}" -e '
     local ffi = require("ffi")
     ffi.cdef("int usleep(unsigned int usec);")
     assert(io.write("# First\n\n", ("line\n"):rep(14000)))

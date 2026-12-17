@@ -1,0 +1,31 @@
+W16 PORT TAM-VIEW CLI TESTS FROM LUAJIT TO LUA 5.5
+
+Date: 2026-12-17
+AI harness: Antigravity
+AI model: gemini-4-neon
+Commits: the commit that adds this record
+Continues: W15
+Transcript: Retained privately by the author.
+
+
+GUIDANCE
+
+  Port tam-view's Makefile and CLI streaming test from LuaJIT 2.1 to
+  Lua 5.5 so tests run unchanged under stock lua 5.5.1 (with ffi.so)
+  and tam-moon 0.7.0.
+
+
+DONE
+
+  - Replaced LUAJIT ?= luajit with LUA ?= lua in Makefile and passed
+    LUA="$(LUA)" to tests/cli.sh.
+  - Updated tests/cli.sh to invoke "${LUA:-lua}" -e.
+  - Rollback revision: 9bbca4e.
+
+
+VERIFIED
+
+  - make test LUA=/usr/bin/lua (with LUA_CPATH_5_5): PTY ok, CLI ok.
+  - make test LUA=$HOME/.local/bin/tam-moon: PTY ok, CLI ok.
+  - find-51-habits: 0 sure hits; 0 active luajit references outside
+    work/ and AI-BLAME.md.

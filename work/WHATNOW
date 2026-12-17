@@ -2,9 +2,12 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-04, with W15
+Updated: 2026-12-17, with W16
 
 STATE
+
+  Ported Makefile and tests/cli.sh from LuaJIT to Lua 5.5 (W16); verified
+  under both stock /usr/bin/lua 5.5.1 and tam-moon 0.7.0 (default: lua).
 
   Ported streaming and HTML stdin CLI checks off Python.
   The CLI suite passed against the existing development binary.
