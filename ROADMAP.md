@@ -12,35 +12,35 @@ viewer, written in C17 on top of `libtam`.
 
 | Phase | Versions | Goal | Plan | Status |
 | --- | --- | --- | --- | --- |
-| **P1** | 0.0.1–0.1.0 | Reliable terminal text viewer with regex search, marks, horizontal scroll, and follow mode | [P1-text-viewer.md](plans/P1-text-viewer.md) | Done |
-| **P2** | 0.2.0 | Render Markdown, HTML, and Mermaid diagrams as readable terminal text | [P2-rendering.md](plans/P2-rendering.md) | Done |
-| **P3** | 0.3.0–0.3.1 | ANSI SGR styling, live regex search highlighting, and EOF wait default | [P3-styling-and-highlighting.md](plans/P3-styling-and-highlighting.md) | Done (2026-11-22) |
-| **P4** | 0.4.0–0.4.6 | Link navigation, page overlap, `libtam-render` extraction, and `libtam` TTY/pause integration | [P4-link-navigation.md](plans/P4-link-navigation.md) | Done (2026-11-26) |
-| **P5** | 0.4.2+ | Watch active named files by default as data is appended | [P5-watch-mode.md](plans/P5-watch-mode.md) | Done (2026-11-25) |
+| **PH01** | 0.0.1–0.1.0 | Reliable terminal text viewer with regex search, marks, horizontal scroll, and follow mode | [P01-text-viewer.md](plans/P01-text-viewer.md) | Done |
+| **PH02** | 0.2.0 | Render Markdown, HTML, and Mermaid diagrams as readable terminal text | [P02-rendering.md](plans/P02-rendering.md) | Done |
+| **PH03** | 0.3.0–0.3.1 | ANSI SGR styling, live regex search highlighting, and EOF wait default | [P03-styling-and-highlighting.md](plans/P03-styling-and-highlighting.md) | Done (2026-11-22) |
+| **PH04** | 0.4.0–0.4.6 | Link navigation, page overlap, `libtam-render` extraction, and `libtam` TTY/pause integration | [P04-link-navigation.md](plans/P04-link-navigation.md) | Done (2026-11-26) |
+| **PH05** | 0.4.2+ | Watch active named files by default as data is appended | [P05-watch-mode.md](plans/P05-watch-mode.md) | Done (2026-11-25) |
 
 ## Phases and milestones
 
-### Phase P1: Reliable text viewer (0.0.1–0.1.0) — [P1-text-viewer.md](plans/P1-text-viewer.md)
+### Phase PH01: Reliable text viewer (0.0.1–0.1.0) — [P01-text-viewer.md](plans/P01-text-viewer.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.0.1** | First text viewer: page files or piped input, jump to line, literal search, leave last view on exit | Done |
 | **0.1.0** | POSIX regex search, marks, horizontal scrolling, file list, and follow mode | Done |
 
-### Phase P2: Render markup and diagrams (0.2.0) — [P2-rendering.md](plans/P2-rendering.md)
+### Phase PH02: Render markup and diagrams (0.2.0) — [P02-rendering.md](plans/P02-rendering.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.2.0** | Render mode for Markdown, HTML, and Mermaid flowcharts (including Linux console ASCII layout) in the same pager | Done |
 
-### Phase P3: Styling and search highlighting (0.3.0–0.3.1) — [P3-styling-and-highlighting.md](plans/P3-styling-and-highlighting.md)
+### Phase PH03: Styling and search highlighting (0.3.0–0.3.1) — [P03-styling-and-highlighting.md](plans/P03-styling-and-highlighting.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.3.0** | Optional ANSI SGR styling and live regex search highlighting via sidecar spans (`--color`/`--no-color`, `NO_COLOR`, `C` toggle) | Done (2026-11-22) |
 | **0.3.1** | Wait for `q` at EOF by default; add `-E`/`--quit-at-eof` option | Done (2026-11-22) |
 
-### Phase P4: Link navigation and libtam integration (0.4.0–0.4.6) — [P4-link-navigation.md](plans/P4-link-navigation.md)
+### Phase PH04: Link navigation and libtam integration (0.4.0–0.4.6) — [P04-link-navigation.md](plans/P04-link-navigation.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ viewer, written in C17 on top of `libtam`.
 | **0.4.5** | `Ctrl+P` pauses viewer per keybinding standard; `Ctrl+Z` (Undo) does nothing in viewer | Done (2026-11-26) |
 | **0.4.6** | `Ctrl+P` pauses through `tam_tty_job_stop` (`libtam` 0.14.1), including session leaders | Done (2026-11-26) |
 
-### Phase P5: Watch mode (0.4.2+) — [P5-watch-mode.md](plans/P5-watch-mode.md)
+### Phase PH05: Watch mode (0.4.2+) — [P05-watch-mode.md](plans/P05-watch-mode.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |

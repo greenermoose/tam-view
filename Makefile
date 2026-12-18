@@ -1,4 +1,11 @@
 LUA ?= lua
+TIMING ?= 1
+export TIMING
+
+MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
+RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 LIBTAM_PREFIX ?= $(HOME)/.local
@@ -16,7 +23,11 @@ override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla
 LIBTAM ?= $(LIBTAM_PREFIX)/lib/libtam-render.a $(LIBTAM_PREFIX)/lib/libtam.a
 OBJECTS = $(addprefix $(BUILD)/,main.o watch.o pager.o)
 
-all: $(BUILD)/tam-view
+all:
+	+@$(RUN_SESSION) "tam-view: all" $(MAKE) --no-print-directory _all
+
+_all:
+	+@$(RUN_STAGE) "Build tam-view" $(MAKE) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
 	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 20 || (TAM_VERSION_MINOR == 20 && TAM_VERSION_PATCH < 7))\n#error libtam 0.20.7 or later required\n#endif\n#include <tam_render.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.20.7 or later, with libtam-render' >&2; exit 1; }
@@ -38,24 +49,41 @@ $(BUILD)/test-pty: tests/test-pty.c VERSION | libtam-check
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 # The renderer's own tests are in libtam (tests/test_render*.c).
-test: $(BUILD)/tam-view $(BUILD)/test-pty
-	$(BUILD)/test-pty $(BUILD)/tam-view
-	LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
+test:
+	+@$(RUN_SESSION) "tam-view: test" $(MAKE) --no-print-directory _test
+
+_test:
+	+@$(RUN_STAGE) "Build test suite" $(MAKE) --no-print-directory $(BUILD)/tam-view $(BUILD)/test-pty
+	@$(RUN_STAGE) "PTY tests" $(BUILD)/test-pty $(BUILD)/tam-view
+	@$(RUN_STAGE) "CLI tests" env LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
 
 sanitize:
-	$(MAKE) BUILD=build/sanitize \
-	  CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie' \
-	  LDFLAGS='-fsanitize=address,undefined -no-pie' test
+	+@$(RUN_SESSION) "tam-view: sanitize" $(MAKE) --no-print-directory _sanitize
 
-install: $(BUILD)/tam-view
-	install -Dm755 $(BUILD)/tam-view $(DESTDIR)$(BINDIR)/tam-view
+_sanitize:
+	+$(MAKE) --no-print-directory BUILD=build/sanitize \
+	  CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie' \
+	  LDFLAGS='-fsanitize=address,undefined -no-pie' _test
+
+install:
+	+@$(RUN_SESSION) "tam-view: install" $(MAKE) --no-print-directory _install
+
+_install:
+	+@$(RUN_STAGE) "Build tam-view" $(MAKE) --no-print-directory $(BUILD)/tam-view
+	@$(RUN_STAGE) "Install tam-view" install -Dm755 $(BUILD)/tam-view $(DESTDIR)$(BINDIR)/tam-view
 
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/tam-view
+	+@$(RUN_SESSION) "tam-view: uninstall" $(MAKE) --no-print-directory _uninstall
+
+_uninstall:
+	@$(RUN_STAGE) "Uninstall tam-view" rm -f $(DESTDIR)$(BINDIR)/tam-view
 
 clean:
-	rm -rf build
+	+@$(RUN_SESSION) "tam-view: clean" $(MAKE) --no-print-directory _clean
 
-.PHONY: all test sanitize install uninstall clean libtam-check
+_clean:
+	@$(RUN_STAGE) "Remove build output" rm -rf build
+
+.PHONY: all _all test _test sanitize _sanitize install _install uninstall _uninstall clean _clean libtam-check
 
 -include $(OBJECTS:.o=.d)
