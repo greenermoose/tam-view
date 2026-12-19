@@ -65,8 +65,8 @@ STATE
 
 NEXT
 
-  1. Check reader issues against 0.4.11, already included in Tamlinux
-     0.8.5 (Run) and 0.8.6 (Test).
+  1. Check reader issues against 0.4.11, included in Tamlinux 0.8.7
+     (Run).
   2. Later optional slices: man page, or additional
      Mermaid diagram types (sequence/state/subgraphs).
 
