@@ -51,4 +51,8 @@ HOW DEEP THESE NOTES GO
 
 IN THIS REPOSITORY
 
-  less.md and more.md record the pager behavior that inspired tam-view.
+  synthesis.md gathers the best ideas by topic. One file per program
+  (160 files, from the 2026-12-19 survey spreadsheet and report in
+  this folder) records what each viewer does well and badly for
+  tam-view; less.md and more.md, which inspired tam-view, are two of
+  them and record the pager behavior tam-view adopted.
