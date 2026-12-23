@@ -715,7 +715,10 @@ static void test_attention_in_place(const char *viewer)
         drain(&t, 50);
     CHECK(strstr(t.screen.cell[5], "L7 ") != NULL);
     CHECK(t.screen.scrolls == before);
-    // Each frame arrives whole inside synchronized output.
+    // Each frame arrives whole inside synchronized output. The end marker is
+    // written after the text, so it may not have been read yet.
+    for (int i = 0; i < 60 && t.screen.sync_begin != t.screen.sync_end; i++)
+        drain(&t, 50);
     CHECK(t.screen.sync_begin > 0 && t.screen.sync_begin == t.screen.sync_end);
 
     send_key(&t, "q");

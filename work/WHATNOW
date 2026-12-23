@@ -2,9 +2,13 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-18, with W18
+Updated: 2026-12-23, with W19
 
 STATE
+
+  0.4.12 on dev: fixes a race in the attention-line PTY test, which
+  read the screen before the frame's end marker (W19). The viewer is
+  unchanged.
 
   Brought tam-view up to the tam-idol 1.8.1 standard (W17): migrated
   ROADMAP.md to PH01–PH05 headings and zero-padded plans/P01–P05 files,

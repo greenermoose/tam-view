@@ -1,0 +1,31 @@
+W19 PTY SYNCHRONIZED OUTPUT TEST RACE
+
+Date: 2026-12-23
+AI harness: Claude Code 2.1.357
+AI model: claude-sonnet-5-6
+Commits: the commit adding this record
+
+GUIDANCE
+
+  Fred: "Do an available work slice that takes us toward Tamlinux
+  0.8.11."
+  Fred: "Start the plan"
+
+DONE
+
+  - The attention-line PTY test sometimes failed its synchronized output
+    check. The viewer writes the frame start, the text and the frame end
+    separately, and the test stopped reading once it saw the text. The
+    test now reads on until the end marker arrives. 0.4.12; the viewer
+    itself is unchanged.
+  - Reproduced every time with a scratch copy of the test that read one
+    byte at a time in that test; with the fix that copy passes.
+  - make test passed 30 of 30 runs; make sanitize passed.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  - 0.4.12 is on dev only. No stage moved and nothing was installed.
