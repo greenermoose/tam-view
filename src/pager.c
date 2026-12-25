@@ -27,7 +27,9 @@
 #define LINE_BUF_MAX (16 * 1024 * 1024)
 #define ROW_INDEX_MAX_BYTES (4 * 1024 * 1024)
 #define HISTORY_MAX 256
+#ifndef WATCH_INTERVAL_MS // the test build looks more often
 #define WATCH_INTERVAL_MS 250
+#endif
 #define ANCHOR_BYTES 256
 #define ANCHOR_WINDOW (1024 * 1024)
 
@@ -2157,6 +2159,8 @@ static int handle_key(struct pager *p, tam_key_event_t key)
             p->search.hit = -1;
             p->redraw = true;
             p->message = "Highlight cleared";
+        } else {
+            p->message = NULL; // such as an external link's "Press again"
         }
         p->count = 0;
         return 0;

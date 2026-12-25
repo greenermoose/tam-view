@@ -2,9 +2,13 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-23, with W19
+Updated: 2026-12-25
 
 STATE
+
+  0.4.13 on dev: Esc after choosing an external link now also clears the
+  "Press again to open" message. The PTY test waits for the viewer instead
+  of pausing. Not installed.
 
   0.4.12 on dev: fixes a race in the attention-line PTY test, which
   read the screen before the frame's end marker (W19). The viewer is

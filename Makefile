@@ -5,6 +5,10 @@ export TIMING
 MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
 RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
 RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
+# Build stages use every CPU, or share the jobs of an outer "make -j".
+JOBS        ?= $(shell nproc)
+PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
@@ -27,7 +31,7 @@ all:
 	+@$(RUN_SESSION) "tam-view: all" $(MAKE) --no-print-directory _all
 
 _all:
-	+@$(RUN_STAGE) "Build tam-view" $(MAKE) --no-print-directory $(BUILD)/tam-view
+	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
 	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 20 || (TAM_VERSION_MINOR == 20 && TAM_VERSION_PATCH < 7))\n#error libtam 0.20.7 or later required\n#endif\n#include <tam_render.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.20.7 or later, with libtam-render' >&2; exit 1; }
@@ -44,8 +48,14 @@ $(BUILD)/%.o: src/%.c
 $(BUILD)/main.o $(BUILD)/pager.o: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
 $(BUILD)/main.o $(BUILD)/pager.o: VERSION
 
+# The same viewer, looking at a watched file every 60 ms (more than the 50 ms
+# it gives a lone Esc).
+$(BUILD)/quick/tam-view: $(OBJECTS) src/pager.c $(LIBTAM) Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) -DVIEW_VERSION='"$(VERSION)"' -DWATCH_INTERVAL_MS=60 $(CFLAGS) $(LDFLAGS) -o $@ src/pager.c $(filter-out $(BUILD)/pager.o,$(OBJECTS)) $(LIBTAM)
+
 $(BUILD)/test-pty: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
-$(BUILD)/test-pty: tests/test-pty.c VERSION | libtam-check
+$(BUILD)/test-pty: tests/test-pty.c tests/pty-settle.h VERSION | libtam-check
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 # The renderer's own tests are in libtam (tests/test_render*.c).
@@ -53,8 +63,8 @@ test:
 	+@$(RUN_SESSION) "tam-view: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build test suite" $(MAKE) --no-print-directory $(BUILD)/tam-view $(BUILD)/test-pty
-	@$(RUN_STAGE) "PTY tests" $(BUILD)/test-pty $(BUILD)/tam-view
+	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-pty
+	@$(RUN_STAGE) "PTY tests" $(BUILD)/test-pty $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "CLI tests" env LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
 
 sanitize:
@@ -69,7 +79,7 @@ install:
 	+@$(RUN_SESSION) "tam-view: install" $(MAKE) --no-print-directory _install
 
 _install:
-	+@$(RUN_STAGE) "Build tam-view" $(MAKE) --no-print-directory $(BUILD)/tam-view
+	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 	@$(RUN_STAGE) "Install tam-view" install -Dm755 $(BUILD)/tam-view $(DESTDIR)$(BINDIR)/tam-view
 
 uninstall:

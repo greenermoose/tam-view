@@ -11,6 +11,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "pty-settle.h"
+
 #define ROWS 10
 #define COLS 60
 
@@ -183,6 +185,31 @@ static void drain(struct terminal *t, int timeout)
     }
 }
 
+// Let the viewer read `more` bytes past `before` and finish with them.
+static void settle(struct terminal *t, unsigned long long before, size_t more)
+{
+    for (int i = 0; i < 5000 && !pty_settled(t->child, before + more); i++)
+        drain(t, 1);
+    CHECK(pty_settled(t->child, before + more));
+    struct pollfd fd = {.fd = t->master, .events = POLLIN};
+    while (poll(&fd, 1, 0) > 0 && (fd.revents & POLLIN))
+        drain(t, 0);
+}
+
+// Wait until the viewer itself runs and waits for its first key.
+static void started(struct terminal *t, const char *viewer)
+{
+    const char *name = strrchr(viewer, '/');
+    char comm[64] = "";
+    for (int i = 0; i < 5000; i++) {
+        if (pty_proc(t->child, "comm", comm, sizeof(comm)) &&
+            strncmp(comm, name ? name + 1 : viewer, strcspn(comm, "\n")) == 0)
+            break;
+        drain(t, 1);
+    }
+    settle(t, 0, 0);
+}
+
 static bool contains(struct terminal *t, int row, const char *expected)
 {
     return !strncmp(t->screen.cell[row], expected, strlen(expected));
@@ -200,6 +227,14 @@ static void expect(struct terminal *t, int row, const char *expected)
         fprintf(stderr, "%d [%s]\n", i, t->screen.cell[i]);
     CHECK(false);
 }
+
+// Wait until the footer (row 5) shows `text`.
+#define footer(t, text)                                                        \
+    do {                                                                       \
+        for (int i_ = 0; i_ < 3000 && !strstr((t)->screen.cell[5], text); i_++) \
+            drain((t), 1);                                                     \
+        CHECK(strstr((t)->screen.cell[5], text) != NULL);                      \
+    } while (0)
 
 static void expect_styled(struct terminal *t, int row, int col, bool want)
 {
@@ -305,7 +340,7 @@ static void restored(struct terminal *t)
 static int wait_child(struct terminal *t, int options)
 {
     int status;
-    for (int i = 0; i < 60; i++) {
+    for (int i = 0; i < 3000; i++) {
         pid_t done = waitpid(t->child, &status, options | WNOHANG);
         CHECK(done >= 0);
         if (done) {
@@ -313,7 +348,7 @@ static int wait_child(struct terminal *t, int options)
                 active = 0;
             return status;
         }
-        drain(t, 50);
+        drain(t, 1);
     }
     CHECK(false);
     return 0;
@@ -366,9 +401,9 @@ static void test_watch(const char *viewer, const char *path)
     fd = open(path, O_WRONLY);
     CHECK(fd >= 0 && pwrite(fd, "TWO", 3, 4) == 3 && close(fd) == 0);
     expect(&t, 1, "TWO");
+    unsigned long long before = pty_bytes_read(t.child);
     append_file(path, "seven\n");
-    for (int i = 0; i < 8; i++)
-        drain(&t, 50);
+    settle(&t, before, 6);
     CHECK(contains(&t, 0, "ONE") && contains(&t, 2, "three"));
     send_key(&t, "G");
     expect(&t, 2, "seven");
@@ -453,7 +488,7 @@ static void test_pipe_follow(const char *viewer)
     CHECK(pipe(stream) == 0);
     struct terminal t = start(viewer, "-", stream[0], stream[1]);
     close(stream[0]);
-    drain(&t, 100);
+    started(&t, viewer);
     expect_blank(&t, 3);
     const char initial[] = "log1\nlog2\nlog3\nlog4\n";
     CHECK(write(stream[1], initial, sizeof(initial) - 1) == (ssize_t)sizeof(initial) - 1);
@@ -564,7 +599,7 @@ static void test_empty_compact(const char *viewer)
     close(stream[0]);
     expect(&t, 0, "stderr line 1");
     expect(&t, 1, "stderr line 2");
-    drain(&t, 120);
+    started(&t, viewer);
     CHECK(contains(&t, 0, "stderr line 1") && contains(&t, 1, "stderr line 2"));
     expect_blank(&t, 2);
     send_key(&t, "q");
@@ -695,24 +730,19 @@ static void test_attention_in_place(const char *viewer)
     struct terminal t = start_sized(viewer, "--ascii", md, -1, -1,
                                     "xterm-256color", 6, 40, NULL);
     expect(&t, 0, "Head");
-    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L1 "); i++)
-        drain(&t, 50);
+    footer(&t, "L1 ");
     CHECK(strstr(t.screen.cell[5], "L1 ") != NULL);
 
     int before = t.screen.scrolls;
     send_key(&t, "\033[B");
-    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L2 "); i++)
-        drain(&t, 50);
+    footer(&t, "L2 ");
     send_key(&t, "\033[A");
-    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L1 "); i++)
-        drain(&t, 50);
+    footer(&t, "L1 ");
     send_key(&t, "jjjjjjjjj");
-    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L10 "); i++)
-        drain(&t, 50);
+    footer(&t, "L10 ");
     CHECK(strstr(t.screen.cell[5], "L10 ") != NULL);
     send_key(&t, "kkk");
-    for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L7 "); i++)
-        drain(&t, 50);
+    footer(&t, "L7 ");
     CHECK(strstr(t.screen.cell[5], "L7 ") != NULL);
     CHECK(t.screen.scrolls == before);
     // Each frame arrives whole inside synchronized output. The end marker is
@@ -845,7 +875,7 @@ int main(int argc, char **argv)
     CHECK(pipe(stream) == 0);
     t = start(argv[1], NULL, stream[0], stream[1]);
     close(stream[0]);
-    drain(&t, 100);
+    started(&t, argv[1]);
     expect_blank(&t, 3);
     const char chunk[] = "alpha\nbeta\ngamma\ndelta\n";
     CHECK(write(stream[1], chunk, sizeof(chunk) - 1) == (ssize_t)sizeof(chunk) - 1);
@@ -884,8 +914,9 @@ int main(int argc, char **argv)
     t = start(argv[1], path, -1, -1);
     expect(&t, 3, path);
     /* Ctrl+Z is Undo (nothing to undo here): the viewer keeps running. */
+    unsigned long long before = pty_bytes_read(t.child);
     send_key(&t, "\032");
-    drain(&t, 200);
+    settle(&t, before, 1);
     CHECK(waitpid(t.child, NULL, WNOHANG | WUNTRACED) == 0);
     /* Ctrl+P pauses. */
     send_key(&t, "\020");
@@ -1089,8 +1120,7 @@ int main(int argc, char **argv)
         // Right arrow follows first link on row ("other.html#s%25202") and lands on Section Two (L6).
         send_key(&t, "\033[C");
         expect(&t, 1, "Section Two");
-        for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L6 "); i++)
-            drain(&t, 50);
+        footer(&t, "L6 ");
         CHECK(strstr(t.screen.cell[5], "L6 ") != NULL);
 
         // Following a broken link ("no.html") from other.html fails and rolls back its history push,
@@ -1102,22 +1132,21 @@ int main(int argc, char **argv)
 
         // Down steps to second link on row ("http://x.org").
         // Resize preserves focus on the second link on the row (Finding 8).
-        for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L4 "); i++)
-            drain(&t, 50);
+        footer(&t, "L4 ");
+        unsigned long long sent = pty_bytes_read(t.child);
         send_key(&t, "\033[B");
-        drain(&t, 50);
+        settle(&t, sent, 3);
         size(&t, 6, 60);
         int vcol = 60 - (int)(1 + strlen(VIEW_VERSION));
-        for (int i = 0; i < 60 && t.screen.cell[5][vcol] != 'v'; i++)
-            drain(&t, 50);
+        for (int i = 0; i < 3000 && t.screen.cell[5][vcol] != 'v'; i++)
+            drain(&t, 1);
         CHECK(t.screen.cell[5][vcol] == 'v');
 
         // First press arms external link; any other key cancels it; two presses invoke xdg-open (B3).
         send_key(&t, "\033[C");
         expect(&t, 5, "Press again to open: http://x.org");
         send_key(&t, "\033");
-        for (int i = 0; i < 60 && !strstr(t.screen.cell[5], "L4 "); i++)
-            drain(&t, 50);
+        footer(&t, "L4 ");
         send_key(&t, "\033[C");
         expect(&t, 5, "Press again to open: http://x.org");
         send_key(&t, "\033[C");
