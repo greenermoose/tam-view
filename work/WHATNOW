@@ -2,9 +2,15 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-25
+Updated: 2026-12-26, with W20
 
 STATE
+
+  0.4.14 on dev: setup for plans/P06-tests-before-the-port.md (W20). The
+  viewer is unchanged. tests/keys.lua lists every key and option with a
+  test or the slice that will write one. make prove breaks a copy of the
+  viewer to prove the tests, and make check-slice is the gate for a
+  slice. Not installed.
 
   0.4.13 on dev: Esc after choosing an external link now also clears the
   "Press again to open" message. The PTY test waits for the viewer instead
@@ -73,9 +79,12 @@ STATE
 
 NEXT
 
-  1. Check reader issues against 0.4.11, included in Tamlinux 0.8.7
+  1. The first slice in plans/P06-tests-before-the-port.md whose Status
+     is todo. One slice per session. Read "Doing a slice" and "Rules"
+     there first. VT07 is not for Muse.
+  2. Check reader issues against 0.4.11, included in Tamlinux 0.8.7
      (Run).
-  2. Later optional slices: man page, or additional
+  3. Later optional slices: man page, or additional
      Mermaid diagram types (sequence/state/subgraphs).
 
 WAITING FOR FRED
@@ -83,6 +92,9 @@ WAITING FOR FRED
   Nothing.
 
 WATCH OUT
+
+  The VT slices of P06 change tests only. Never edit src/, the test
+  helpers, tools/ or the Makefile in one; make check-slice refuses it.
 
   Redirected stdout stays a byte-for-byte copy unless -R/--render is
   explicitly passed, and redirected -R stays plain text (no SGR, no

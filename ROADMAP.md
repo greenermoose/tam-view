@@ -3,8 +3,8 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.13` (branch `dev`)
-- **Progress:** All 5 phases done (in maintenance)
+- **Current version:** `0.4.14` (branch `dev`)
+- **Progress:** PH01 to PH05 done; PH06 in progress
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
 
@@ -17,6 +17,7 @@ viewer, written in C17 on top of `libtam`.
 | **PH03** | 0.3.0–0.3.1 | ANSI SGR styling, live regex search highlighting, and EOF wait default | [P03-styling-and-highlighting.md](plans/P03-styling-and-highlighting.md) | Done (2026-11-22) |
 | **PH04** | 0.4.0–0.4.6 | Link navigation, page overlap, `libtam-render` extraction, and `libtam` TTY/pause integration | [P04-link-navigation.md](plans/P04-link-navigation.md) | Done (2026-11-26) |
 | **PH05** | 0.4.2+ | Watch active named files by default as data is appended | [P05-watch-mode.md](plans/P05-watch-mode.md) | Done (2026-11-25) |
+| **PH06** | 0.4.14+ | A test for every key and option before the 0.9 port | [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md) | In progress |
 
 ## Phases and milestones
 
@@ -57,6 +58,18 @@ viewer, written in C17 on top of `libtam`.
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.4.2** | Watch named files by default in the interactive pager, keeping the tail visible when already at EOF | Done (2026-11-25) |
+
+### Phase PH06: Test every key before the port (0.4.14+) — [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.4.14** | Setup: list of keys and options, shared test helpers, `make prove`, `make check-slice` | Done (2026-12-26) |
+| **0.4.15** | VT01: links | Planned |
+| **0.4.16** | VT02: the help guide | Planned |
+| **0.4.17** | VT03: searching and marks | Planned |
+| **0.4.18** | VT04: several files | Planned |
+| **0.4.19** | VT05: moving and stopping | Planned |
+| **0.4.20** | VT06: options | Planned |
 
 ## How a milestone is done
 

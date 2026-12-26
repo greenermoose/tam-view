@@ -43,3 +43,4 @@ IN THIS REPOSITORY
   PH03 / P03-styling-and-highlighting.md  0.3.x, ANSI styling and highlighting
   PH04 / P04-link-navigation.md           0.4.x, links and libtam integration
   PH05 / P05-watch-mode.md                0.4.2+, watch named files by default
+  PH06 / P06-tests-before-the-port.md     0.4.14+, a test for every key and option

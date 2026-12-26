@@ -66,7 +66,11 @@ $(BUILD)/quick/tam-view: $(OBJECTS) src/pager.c $(LIBTAM) Makefile
 	$(CC) $(CPPFLAGS) -DVIEW_VERSION='"$(VERSION)"' -DWATCH_INTERVAL_MS=60 $(CFLAGS) $(LDFLAGS) -o $@ src/pager.c $(filter-out $(BUILD)/pager.o,$(OBJECTS)) $(LIBTAM)
 
 $(BUILD)/test-pty: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
-$(BUILD)/test-pty: tests/test-pty.c tests/pty-settle.h VERSION | libtam-check
+$(BUILD)/test-pty: tests/test-pty.c tests/pty-harness.h tests/pty-settle.h VERSION | libtam-check
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
+$(BUILD)/test-keys: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
+$(BUILD)/test-keys: tests/test-keys.c tests/pty-harness.h tests/pty-settle.h VERSION | libtam-check
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 # The renderer's own tests are in libtam (tests/test_render*.c).
@@ -74,8 +78,9 @@ test:
 	+@$(RUN_SESSION) "tam-view: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-pty
+	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-pty $(BUILD)/test-keys
 	@$(RUN_STAGE) "PTY tests" $(BUILD)/test-pty $(BUILD)/quick/tam-view
+	@$(RUN_STAGE) "Key tests" $(BUILD)/test-keys $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "CLI tests" env LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
 
 sanitize:
@@ -85,6 +90,19 @@ _sanitize:
 	+$(MAKE) --no-print-directory BUILD=build/sanitize \
 	  CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie' \
 	  LDFLAGS='-fsanitize=address,undefined -no-pie' _test
+
+# Break the viewer once for each entry in tests/keys.lua, in a temporary copy,
+# and check that its test notices. ONLY=<id> proves one entry.
+prove:
+	+@$(RUN_SESSION) "tam-view: prove" $(MAKE) --no-print-directory _prove
+
+_prove:
+	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/quick/tam-view $(BUILD)/test-pty $(BUILD)/test-keys
+	@$(RUN_STAGE) "Prove the tests" env BUILD='$(BUILD)' CC='$(CC)' CPPFLAGS='$(CPPFLAGS)' LIBS='$(LIBTAM)' VERSION='$(VERSION)' LUA='$(LUA)' $(LUA) tools/prove.lua $(ONLY)
+
+# The gate for a P06 slice: make check-slice SLICE=VT01
+check-slice:
+	@$(LUA) tools/check-slice.lua $(SLICE)
 
 install:
 	+@$(RUN_SESSION) "tam-view: install" $(MAKE) --no-print-directory _install
@@ -105,6 +123,6 @@ clean:
 _clean:
 	@$(RUN_STAGE) "Remove build output" rm -rf build
 
-.PHONY: all _all test _test sanitize _sanitize install _install uninstall _uninstall clean _clean libtam-check
+.PHONY: all _all test _test prove _prove check-slice sanitize _sanitize install _install uninstall _uninstall clean _clean libtam-check
 
 -include $(OBJECTS:.o=.d)

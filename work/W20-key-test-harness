@@ -1,0 +1,48 @@
+W20 KEY TEST HARNESS
+
+Date: 2026-12-26
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: the commit adding this record
+
+GUIDANCE
+
+  Fred: "Write up the harness and plan and guardrails so I can give
+  the following prompt to Muse agents: do the next work slice for
+  tam-view. All I want you to do is write up the planning and scripts
+  that will allow me to give that prompt to Muse agents and have them
+  do the work on tam-view until it is all done."
+
+DONE
+
+  - plans/P06-tests-before-the-port.md: slices VT01 to VT07, how to do
+    one, and the rules.
+  - tests/keys.lua: 135 entries, one for each thing a key or option
+    does. 65 are guarded by a test, and make prove shows that each of
+    those tests notices its break. 70 wait for a slice.
+  - tests/pty-harness.h: the terminal helpers, moved out of test-pty.c
+    with every check kept, and new ones for test-keys.c.
+  - tests/test-keys.c: four example tests.
+  - make prove (tools/prove.lua) and make check-slice
+    (tools/check-slice.lua).
+  - src/ is unchanged.
+
+FOUND
+
+  - The older test of --no-color passes when the option does nothing.
+    opt-no-color in VT06 replaces it.
+
+VERIFIED
+
+  - make test, make prove and make sanitize pass.
+  - A throwaway program ran 69 of the 70 waiting breaks beside the real
+    viewer. Each changed the screen, output or exit status. The other is
+    opt-no-color, whose effect is color, which that program did not
+    record.
+  - In a scratch clone, make check-slice passed a finished one-entry
+    slice. It refused an edit to src/, an altered break, a removed
+    check, a borrowed test and a test that cannot fail.
+
+NOT DONE
+
+  - No VT slice was started, and Muse has not tried the prompt.

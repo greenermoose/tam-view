@@ -31,11 +31,13 @@ BUILD AND TRY
   libtam-render archive holds the document source, layout and
   Markdown/HTML/Mermaid renderers. LIBTAM_PREFIX defaults to
   $HOME/.local. The binary links libc and the static libtam-render and
-  libtam archives.
+  libtam archives. make prove breaks a copy of the viewer once for each
+  key and option in tests/keys.lua and checks that a test notices.
 
     make
     make test
     make sanitize
+    make prove
     build/tam-view README
     build/tam-view -r README.md
     build/tam-view -R --ascii ROADMAP.md
