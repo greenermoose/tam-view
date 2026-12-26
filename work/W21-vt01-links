@@ -1,0 +1,41 @@
+W21 VT01 LINKS
+
+Date: 2026-12-26
+AI harness: Muse Code 1.5.5
+AI model: muse-ember-1.1
+Commits: the VT01 commit adding this record
+Continues: W20
+
+GUIDANCE
+
+  Fred: "do the next work slice for tam-view." then "go".
+
+DONE
+
+  - VT01 (plans/P06-tests-before-the-port.md): one test in
+    tests/test-keys.c for each of the 13 VT01 entries in
+    tests/keys.lua: shift_tab, tab_wrap, shift_tab_wrap,
+    tab_scroll, tab_no_links, o, enter_follow, o_no_link,
+    follow_heading, heading_back, backspace_back,
+    back_no_history, page_up_line. Each entry names its test.
+  - Key sequences come from libtam's parser: Shift-Tab is
+    ESC [ Z, Backspace is DEL, Page Up is ESC [ 5 ~.
+  - VERSION 0.4.15, ROADMAP row, plan status, this record and
+    WHATNOW updated. The viewer is unchanged. Not installed.
+
+FAILED
+
+  - tab_scroll first asserted the link at row 0; the end of
+    document adjustment pulls the page back, so the link lands
+    lower. The test now asserts the link is visible somewhere
+    it was not before the key, with no fixed row.
+
+VERIFIED
+
+  - make test passes (17 key tests).
+  - make prove ONLY=<id> said Proved 1 for each of the 13.
+  - make check-slice SLICE=VT01 passes (see the commit).
+
+HANDOFF
+
+  - VT02, the help guide, is next: first todo slice in P06.

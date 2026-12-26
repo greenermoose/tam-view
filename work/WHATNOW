@@ -2,9 +2,14 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-26, with W20
+Updated: 2026-12-26, with W21
 
 STATE
+
+  0.4.15 on dev: VT01, links (W21). The 13 VT01 entries in
+  tests/keys.lua each have their own test in tests/test-keys.c,
+  and make prove notices every break. The viewer is unchanged.
+  Not installed.
 
   0.4.14 on dev: setup for plans/P06-tests-before-the-port.md (W20). The
   viewer is unchanged. tests/keys.lua lists every key and option with a
