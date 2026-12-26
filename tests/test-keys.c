@@ -620,6 +620,134 @@ static void test_mark_ctrl_c(const char *viewer)
     quit(&t);
 }
 
+/* Three plain files with words of their own, opened together. Row 0 and
+ * the footer both name the current file. */
+static struct terminal open_three(const char *viewer)
+{
+    new_file("a.txt", "alpha one\nalpha two\nalpha three\nalpha four\n"
+                      "alpha five\nalpha six\nalpha seven\nalpha eight\n"
+                      "alpha nine\nalpha ten\nalpha eleven\nalpha twelve\n");
+    new_file("b.txt", "beta one\nbeta two\nbeta three\nbeta four\n"
+                      "beta five\nbeta six\nbeta seven\nbeta eight\n"
+                      "beta nine\nbeta ten\nbeta eleven\nbeta twelve\n");
+    new_file("c.txt", "gamma one\ngamma two\ngamma three\ngamma four\n"
+                      "gamma five\ngamma six\ngamma seven\ngamma eight\n"
+                      "gamma nine\ngamma ten\ngamma eleven\ngamma twelve\n");
+    struct terminal t = OPEN(viewer, "a.txt", "b.txt", "c.txt");
+    expect(&t, 0, "alpha one");
+    bottom(&t, "(file 1 of 3)");
+    return t;
+}
+
+/* N:n goes N files forward: 2:n from the first file lands on the third,
+ * past the second. */
+static void test_count_next(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    press(&t, "2:n");
+    expect(&t, 0, "gamma one");
+    bottom(&t, "(file 3 of 3)");
+    CHECK(!shows(&t, "beta one"));
+    quit(&t);
+}
+
+/* N:p goes N files back: 2:p from the third file lands on the first. */
+static void test_count_previous(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    press(&t, ":n");
+    expect(&t, 0, "beta one");
+    press(&t, ":n");
+    expect(&t, 0, "gamma one");
+    press(&t, "2:p");
+    expect(&t, 0, "alpha one");
+    bottom(&t, "(file 1 of 3)");
+    CHECK(!shows(&t, "beta one"));
+    quit(&t);
+}
+
+/* :p before the first file says so and the page stays put. */
+static void test_no_previous_file(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "No previous file") == NULL);
+    press(&t, ":p");
+    bottom(&t, "No previous file");
+    expect(&t, 0, "alpha one");
+    quit(&t);
+}
+
+/* N:x with no file N says so and the page stays put. */
+static void test_no_such_file(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "No such file") == NULL);
+    press(&t, "9:x");
+    bottom(&t, "No such file");
+    expect(&t, 0, "alpha one");
+    quit(&t);
+}
+
+/* :f with only one file names it as the message. The break empties the
+ * message, and an empty message still takes the bottom row, so the name
+ * is gone even though the footer would have shown it. */
+static void test_file_name_one(const char *viewer)
+{
+    new_file("only.txt", "only one\nonly two\nonly three\nonly four\n"
+                         "only five\nonly six\nonly seven\nonly eight\n"
+                         "only nine\nonly ten\nonly eleven\nonly twelve\n");
+    struct terminal t = OPEN(viewer, "only.txt");
+    expect(&t, 0, "only one");
+    press(&t, ":f");
+    bottom(&t, "only.txt");
+    expect(&t, 0, "only one");
+    quit(&t);
+}
+
+/* :q quits and leaves the terminal as it found it, like plain q. */
+static void test_colon_q(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    send_key(&t, ":q");
+    finish(&t, 0, t.screen.rows - 1);
+    close_terminal(&t);
+}
+
+/* Esc after : cancels with no message: the footer is back, the page did
+ * not move, and the next key works as a plain key again. */
+static void test_colon_esc(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    press(&t, "j");
+    expect(&t, 0, "alpha two");
+    press(&t, ":");
+    bottom(&t, ":");
+    send_key(&t, "\033");
+    bottom(&t, "(file 1 of 3)");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Unknown command") == NULL);
+    expect(&t, 0, "alpha two");
+    press(&t, "j");
+    expect(&t, 0, "alpha three");
+    quit(&t);
+}
+
+/* Ctrl-C after : cancels with no message, like Esc. */
+static void test_colon_ctrl_c(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    press(&t, "j");
+    expect(&t, 0, "alpha two");
+    press(&t, ":");
+    bottom(&t, ":");
+    send_key(&t, "\003");
+    bottom(&t, "(file 1 of 3)");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Unknown command") == NULL);
+    expect(&t, 0, "alpha two");
+    press(&t, "j");
+    expect(&t, 0, "alpha three");
+    quit(&t);
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -666,6 +794,14 @@ static const struct {
     {"goto_unset", test_goto_unset},
     {"mark_esc", test_mark_esc},
     {"mark_ctrl_c", test_mark_ctrl_c},
+    {"count_next", test_count_next},
+    {"count_previous", test_count_previous},
+    {"no_previous_file", test_no_previous_file},
+    {"no_such_file", test_no_such_file},
+    {"file_name_one", test_file_name_one},
+    {"colon_q", test_colon_q},
+    {"colon_esc", test_colon_esc},
+    {"colon_ctrl_c", test_colon_ctrl_c},
     // Add new tests above this line.
 };
 

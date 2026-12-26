@@ -582,6 +582,7 @@ return {
       replace = "p->message = NULL;" },
     { id = "count-next", keys = "N:n",
       does = "Go N files forward",
+      test = "count_next",
       slice = "VT04",
       find = [[size_t step = count ? (size_t)count : 1;
         if (p->file_index >= p->cli_file_count || count]],
@@ -589,6 +590,7 @@ return {
         if (p->file_index >= p->cli_file_count || count]] },
     { id = "count-previous", keys = "N:p",
       does = "Go N files back",
+      test = "count_previous",
       slice = "VT04",
       find = [[size_t step = count ? (size_t)count : 1;
         if (p->file_index >= p->cli_file_count ||
@@ -598,11 +600,13 @@ return {
             step]] },
     { id = "no-previous-file", keys = ":p",
       does = "Says so before the first file",
+      test = "no_previous_file",
       slice = "VT04",
       find = [[p->message = "No previous file";]],
       replace = "p->message = NULL;" },
     { id = "no-such-file", keys = "N:x",
       does = "Says so when there is no file N",
+      test = "no_such_file",
       slice = "VT04",
       find = [[if (target >= p->cli_file_count || count > SIZE_MAX) {
             p->message = "No such file";]],
@@ -610,11 +614,13 @@ return {
             p->message = NULL;]] },
     { id = "file-name-one", keys = ":f",
       does = "Name the file when there is only one",
+      test = "file_name_one",
       slice = "VT04",
       find = [[snprintf(p->message_buf, sizeof(p->message_buf), "%s", name);]],
       replace = [[snprintf(p->message_buf, sizeof(p->message_buf), "%.0s", name);]] },
     { id = "colon-q", keys = ":q",
       does = "Quit",
+      test = "colon_q",
       slice = "VT04",
       find = [[} else if (c == 'q') {
         p->quit = true;]],
@@ -627,6 +633,7 @@ return {
       replace = "p->message = NULL;" },
     { id = "colon-esc", keys = "Esc after :",
       does = "Cancel, with no message",
+      test = "colon_esc",
       slice = "VT04",
       find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
         return;]],
@@ -634,6 +641,7 @@ return {
         return;]] },
     { id = "colon-ctrl-c", keys = "Ctrl-C after :",
       does = "Cancel, with no message",
+      test = "colon_ctrl_c",
       slice = "VT04",
       find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
         return;]],

@@ -1,0 +1,52 @@
+W24 VT04 SEVERAL FILES
+
+Date: 2026-12-26
+AI harness: Muse Code
+AI model: muse-ember-1.1
+Commits: the VT04 commit adding this record
+Continues: W23
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-view", then "go".
+
+DONE
+
+  - VT04 (plans/P06-tests-before-the-port.md): one test in
+    tests/test-keys.c for each of the 8 VT04 entries in
+    tests/keys.lua: count_next, count_previous,
+    no_previous_file, no_such_file, file_name_one, colon_q,
+    colon_esc and colon_ctrl_c. Each entry names its test.
+    A slice-local open_three helper opens three plain
+    twelve-line files whose words name their file, so row 0
+    and the footer both show which file is current.
+  - Counts go before the colon: 2:n from the first file
+    lands on the third, 2:p from the third lands on the
+    first. :p before the first file and 9:x say so and the
+    page stays put. :f on a single file names it; an empty
+    message still takes the bottom row, so make prove
+    notices when the name stops showing.
+  - Esc and Ctrl-C after : are checked the VT03 way: the
+    prompt is gone, no message shows and the page did not
+    move, and the next key works as a plain key again.
+    :q quits and restores the terminal, checked directly
+    rather than through the plain-q quit helper.
+  - VERSION 0.4.18, ROADMAP row, plan status, this record
+    and WHATNOW updated. The viewer is unchanged. Not
+    installed.
+
+FAILED
+
+  - Nothing. Every test passed and every prove said
+    Proved 1 on the first run.
+
+VERIFIED
+
+  - make test passes (50 key tests).
+  - make prove ONLY=<id> said Proved 1 for each of the 8.
+  - make check-slice SLICE=VT04 passes (see the commit).
+
+HANDOFF
+
+  - VT05, moving and stopping, is next: first todo slice
+    in P06.
