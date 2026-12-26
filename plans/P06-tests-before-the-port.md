@@ -89,7 +89,7 @@ Muse can do VT01 to VT06. VT07 is a review by a different model.
 
 ### VT02 — The help guide
 
-- **Status:** todo
+- **Status:** done 2026-12-26, 0.4.16
 - **Who:** agent
 - **Needs:** VT01
 - **Version:** 0.4.16

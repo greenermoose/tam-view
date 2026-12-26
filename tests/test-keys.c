@@ -266,6 +266,173 @@ static void test_page_up_line(const char *viewer)
     quit(&t);
 }
 
+/* Open a plain file and its help guide. Help takes over the screen, so
+ * closing it brings the document's first line, "doc one", back to row 0. */
+static struct terminal open_help(const char *viewer)
+{
+    new_file("doc.txt", "doc one\ndoc two\ndoc three\ndoc four\ndoc five\n"
+                         "doc six\ndoc seven\ndoc eight\ndoc nine\n");
+    struct terminal t = OPEN(viewer, "doc.txt");
+    expect(&t, 0, "doc one");
+    press(&t, "g");
+    expect(&t, 0, "tam-view keybindings guide");
+    return t;
+}
+
+/* True when text shows on any row of the screen. */
+static bool shows(struct terminal *t, const char *text)
+{
+    for (int row = 0; row < t->screen.rows; row++)
+        if (strstr(t->screen.cell[row], text) != NULL)
+            return true;
+    return false;
+}
+
+/* h in help closes it and shows the document again. */
+static void test_help_h(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!shows(&t, "doc one"));
+    press(&t, "h");
+    expect(&t, 0, "doc one");
+    quit(&t);
+}
+
+/* Esc in help closes it and shows the document again. */
+static void test_help_esc(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!shows(&t, "doc one"));
+    send_key(&t, "\033");
+    expect(&t, 0, "doc one");
+    quit(&t);
+}
+
+/* Ctrl-C in help closes it and shows the document again. */
+static void test_help_ctrl_c(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!shows(&t, "doc one"));
+    send_key(&t, "\003");
+    expect(&t, 0, "doc one");
+    quit(&t);
+}
+
+/* q in help quits the viewer. */
+static void test_help_q(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    quit(&t);
+}
+
+/* Down in help scrolls one line: the blank second line leaves row 0 and
+ * the "Down / j" line moves up to row 1. */
+static void test_help_down(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!contains(&t, 1, "  Down / j"));
+    press(&t, "\033[B");
+    expect(&t, 1, "  Down / j");
+    quit(&t);
+}
+
+/* j in help scrolls one line, like Down. */
+static void test_help_j(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!contains(&t, 1, "  Down / j"));
+    press(&t, "j");
+    expect(&t, 1, "  Down / j");
+    quit(&t);
+}
+
+/* Enter in help scrolls one line, like Down. */
+static void test_help_enter(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!contains(&t, 1, "  Down / j"));
+    press(&t, "\r");
+    expect(&t, 1, "  Down / j");
+    quit(&t);
+}
+
+/* Up in help scrolls back one line to the title. */
+static void test_help_up(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    press(&t, "j");
+    CHECK(!contains(&t, 0, "tam-view keybindings guide"));
+    press(&t, "\033[A");
+    expect(&t, 0, "tam-view keybindings guide");
+    quit(&t);
+}
+
+/* k in help scrolls back one line, like Up. */
+static void test_help_k(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    press(&t, "j");
+    CHECK(!contains(&t, 0, "tam-view keybindings guide"));
+    press(&t, "k");
+    expect(&t, 0, "tam-view keybindings guide");
+    quit(&t);
+}
+
+/* Page Down in help shows the next page, starting at "Right / Enter". */
+static void test_help_page_down(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!shows(&t, "Right / Enter / o"));
+    press(&t, "\033[6~");
+    expect(&t, 0, "  Right / Enter / o");
+    quit(&t);
+}
+
+/* Space in help shows the next page, like Page Down. */
+static void test_help_space(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!shows(&t, "Right / Enter / o"));
+    press(&t, " ");
+    expect(&t, 0, "  Right / Enter / o");
+    quit(&t);
+}
+
+/* Page Up in help returns to the first page. */
+static void test_help_page_up(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    press(&t, " ");
+    expect(&t, 0, "  Right / Enter / o");
+    press(&t, "\033[5~");
+    expect(&t, 0, "tam-view keybindings guide");
+    quit(&t);
+}
+
+/* b in help returns to the first page, like Page Up. */
+static void test_help_b(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    press(&t, " ");
+    expect(&t, 0, "  Right / Enter / o");
+    press(&t, "b");
+    expect(&t, 0, "tam-view keybindings guide");
+    quit(&t);
+}
+
+/* Paging past the end stops with the last help line, "q ... Quit and
+ * keep the page", on the bottom text row (row 6 of 8; row 7 is status). */
+static void test_help_end(const char *viewer)
+{
+    struct terminal t = open_help(viewer);
+    CHECK(!shows(&t, "Quit and keep the page"));
+    for (int i = 0; i < 6; i++)
+        press(&t, " ");
+    expect(&t, 6, "  q");
+    CHECK(strstr(t.screen.cell[6], "Quit and keep the page") != NULL);
+    quit(&t);
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -287,6 +454,20 @@ static const struct {
     {"backspace_back", test_backspace_back},
     {"back_no_history", test_back_no_history},
     {"page_up_line", test_page_up_line},
+    {"help_h", test_help_h},
+    {"help_esc", test_help_esc},
+    {"help_ctrl_c", test_help_ctrl_c},
+    {"help_q", test_help_q},
+    {"help_down", test_help_down},
+    {"help_j", test_help_j},
+    {"help_enter", test_help_enter},
+    {"help_up", test_help_up},
+    {"help_k", test_help_k},
+    {"help_page_down", test_help_page_down},
+    {"help_space", test_help_space},
+    {"help_page_up", test_help_page_up},
+    {"help_b", test_help_b},
+    {"help_end", test_help_end},
     // Add new tests above this line.
 };
 

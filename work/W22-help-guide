@@ -1,0 +1,41 @@
+W22 VT02 HELP GUIDE
+
+Date: 2026-12-26
+AI harness: Muse Code 1.5.5
+AI model: muse-ember-1.1
+Commits: the VT02 commit adding this record
+Continues: W21
+
+GUIDANCE
+
+  Fred: "Do the bext work slice of tam-view" (next slice), then "go".
+
+DONE
+
+  - VT02 (plans/P06-tests-before-the-port.md): one test in
+    tests/test-keys.c for each of the 14 VT02 entries in
+    tests/keys.lua: help_h, help_esc, help_ctrl_c, help_q,
+    help_down, help_j, help_enter, help_up, help_k,
+    help_page_down, help_space, help_page_up, help_b and
+    help_end. Each entry names its test. A slice-local
+    open_help helper opens a plain file and its guide.
+  - Key sequences follow the older tests: Down ESC [ B, Up
+    ESC [ A, Page Down ESC [ 6 ~, Page Up ESC [ 5 ~, Enter CR,
+    Ctrl-C \003, and a lone Esc sent with send_key.
+  - VERSION 0.4.16, ROADMAP row, plan status, this record and
+    WHATNOW updated. The viewer is unchanged. Not installed.
+
+FAILED
+
+  - Nothing. make test passed with 31 key tests on the first
+    run, and make prove ONLY=<id> said Proved 1 for each entry.
+
+VERIFIED
+
+  - make test passes (31 key tests).
+  - make prove ONLY=<id> said Proved 1 for each of the 14.
+  - make check-slice SLICE=VT02 passes (see the commit).
+
+HANDOFF
+
+  - VT03, searching and marks, is next: first todo slice in P06.
