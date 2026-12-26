@@ -1,0 +1,50 @@
+W23 VT03 SEARCHING AND MARKS
+
+Date: 2026-12-26
+AI harness: Muse Code 1.5.5
+AI model: muse-ember-1.1
+Commits: the VT03 commit adding this record
+Continues: W22
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-view", then "go".
+
+DONE
+
+  - VT03 (plans/P06-tests-before-the-port.md): one test in
+    tests/test-keys.c for each of the 11 VT03 entries in
+    tests/keys.lua: search_missing_back, n_no_search,
+    search_backspace, search_esc, search_ctrl_c, mark_file,
+    mark_bad, goto_bad, goto_unset, mark_esc and mark_ctrl_c.
+    Each entry names its test. A slice-local open_doc helper
+    opens a plain twelve-line file.
+  - Esc and Ctrl-C in a search and after m are checked the VT03
+    way: the prompt is gone, no message shows and the page did
+    not move. A lone Esc is sent with send_key, then waited on
+    with bottom.
+  - VERSION 0.4.17, ROADMAP row, plan status, this record and
+    WHATNOW updated. The viewer is unchanged. Not installed.
+
+FAILED
+
+  - search_backspace first expected the found line at row 0;
+    the end of document adjustment pulls the page back, so the
+    test now checks the line is shown somewhere it was not
+    before the key, with no fixed row.
+  - search_missing_back first searched from the first line,
+    which takes the other "Pattern not found" branch; it now
+    starts a few lines down, and make prove notices its break.
+  - mark_file first used an eight-line first file, which nearly
+    fills the screen, so its third line cannot reach row 0; the
+    file now has twelve lines.
+
+VERIFIED
+
+  - make test passes (42 key tests).
+  - make prove ONLY=<id> said Proved 1 for each of the 11.
+  - make check-slice SLICE=VT03 passes (see the commit).
+
+HANDOFF
+
+  - VT04, several files, is next: first todo slice in P06.

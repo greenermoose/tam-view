@@ -428,6 +428,7 @@ return {
             p->message = NULL;]] },
     { id = "search-missing-back", keys = "?",
       does = "Searching backward for a pattern that is not there says so",
+      test = "search_missing_back",
       slice = "VT03",
       find = [[} else if (p->cursor.byte == 0) {
             p->message = "Pattern not found";]],
@@ -435,16 +436,19 @@ return {
             p->message = NULL;]] },
     { id = "n-no-search", keys = "n, N",
       does = "Says so when nothing was searched for",
+      test = "n_no_search",
       slice = "VT03",
       find = [[p->message = "No previous search";]],
       replace = "p->message = NULL;" },
     { id = "search-backspace", keys = "Backspace in a search",
       does = "Remove the last character",
+      test = "search_backspace",
       slice = "VT03",
       find = "p->query_length--;",
       replace = "p->query_length -= 0;" },
     { id = "search-esc", keys = "Esc in a search",
       does = "Close the prompt without searching",
+      test = "search_esc",
       slice = "VT03",
       find = [[if (key.type == TAM_KEY_ESC ||
         (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
@@ -455,6 +459,7 @@ return {
         p->prompt = COMMAND;]] },
     { id = "search-ctrl-c", keys = "Ctrl-C in a search",
       does = "Close the prompt without searching",
+      test = "search_ctrl_c",
       slice = "VT03",
       find = [[if (key.type == TAM_KEY_ESC ||
         (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
@@ -506,11 +511,13 @@ return {
       replace = "if (target.file" },
     { id = "mark-file", keys = "'<a-z>",
       does = "Go to a mark in another file",
+      test = "mark_file",
       slice = "VT03",
       find = "if (target.file != p->file_index && switch_file(p, target.file) < 0)",
       replace = "if (target.file != p->file_index)" },
     { id = "mark-bad", keys = "m then another key",
       does = "Says that the mark is not valid",
+      test = "mark_bad",
       slice = "VT03",
       find = [[if (idx < 0 || idx == MARK_PREV) {
             p->message = "Invalid mark";]],
@@ -518,6 +525,7 @@ return {
             p->message = NULL;]] },
     { id = "goto-bad", keys = "' then another key",
       does = "Says that the mark is not valid",
+      test = "goto_bad",
       slice = "VT03",
       find = [[if (idx < 0) {
         p->message = "Invalid mark";]],
@@ -525,11 +533,13 @@ return {
         p->message = NULL;]] },
     { id = "goto-unset", keys = "'<a-z>",
       does = "Says so when the mark was never set",
+      test = "goto_unset",
       slice = "VT03",
       find = [[p->message = "Mark not set";]],
       replace = "p->message = NULL;" },
     { id = "mark-esc", keys = "Esc after m or '",
       does = "Cancel, with no message",
+      test = "mark_esc",
       slice = "VT03",
       find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
         return 0;]],
@@ -537,6 +547,7 @@ return {
         return 0;]] },
     { id = "mark-ctrl-c", keys = "Ctrl-C after m or '",
       does = "Cancel, with no message",
+      test = "mark_ctrl_c",
       slice = "VT03",
       find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
         return 0;]],

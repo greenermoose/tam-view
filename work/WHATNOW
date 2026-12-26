@@ -2,9 +2,14 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-26, with W22
+Updated: 2026-12-26, with W23
 
 STATE
+
+  0.4.17 on dev: VT03, searching and marks (W23). The 11 VT03 entries in
+  tests/keys.lua each have their own test in tests/test-keys.c,
+  and make prove notices every break. The viewer is unchanged.
+  Not installed.
 
   0.4.16 on dev: VT02, the help guide (W22). The 14 VT02 entries in
   tests/keys.lua each have their own test in tests/test-keys.c,

@@ -433,6 +433,193 @@ static void test_help_end(const char *viewer)
     quit(&t);
 }
 
+/* Plain twelve-line file for searching and marks. "eight needle" is off
+ * the first page (rows 0 to 6), so a search for it has to move. */
+static struct terminal open_doc(const char *viewer)
+{
+    new_file("doc.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+                         "eight needle\nnine\nten\neleven\ntwelve\n");
+    struct terminal t = OPEN(viewer, "doc.txt");
+    expect(&t, 0, "one");
+    return t;
+}
+
+/* ? for a pattern that is not there says so. Starting a few lines down,
+ * the backward search walks to the first line and still finds nothing. */
+static void test_search_missing_back(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    press(&t, "j");
+    expect(&t, 0, "three");
+    press(&t, "?");
+    press(&t, "zzz");
+    press(&t, "\r");
+    bottom(&t, "Pattern not found");
+    expect(&t, 0, "three");
+    quit(&t);
+}
+
+/* n or N before any search says there was no previous search. */
+static void test_n_no_search(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "n");
+    bottom(&t, "No previous search");
+    expect(&t, 0, "one");
+    press(&t, "N");
+    bottom(&t, "No previous search");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+/* Backspace in a search removes the last character: "needlex" with the
+ * x removed finds "eight needle" on line eight. */
+static void test_search_backspace(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    CHECK(!shows(&t, "eight needle"));
+    press(&t, "/needlex");
+    press(&t, "\177");
+    press(&t, "\r");
+    CHECK(shows(&t, "eight needle"));
+    quit(&t);
+}
+
+/* Esc in a search closes the prompt without searching: the footer is
+ * back, no message shows, and the page stays on "two". */
+static void test_search_esc(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    expect(&t, 0, "two");
+    press(&t, "/eight");
+    bottom(&t, "/eight");
+    send_key(&t, "\033");
+    bottom(&t, "doc.txt");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "/eight") == NULL);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Pattern") == NULL);
+    expect(&t, 0, "two");
+    quit(&t);
+}
+
+/* Ctrl-C in a search closes the prompt without searching, like Esc. */
+static void test_search_ctrl_c(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    expect(&t, 0, "two");
+    press(&t, "/eight");
+    bottom(&t, "/eight");
+    send_key(&t, "\003");
+    bottom(&t, "doc.txt");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "/eight") == NULL);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Pattern") == NULL);
+    expect(&t, 0, "two");
+    quit(&t);
+}
+
+/* '<a-z> goes to a mark set in another file, and switches file. */
+static void test_mark_file(const char *viewer)
+{
+    new_file("a.txt", "a one\na two\na three\na four\na five\na six\n"
+                      "a seven\na eight\na nine\na ten\na eleven\n"
+                      "a twelve\n");
+    new_file("b.txt", "b one\nb two\nb three\n");
+    struct terminal t = OPEN(viewer, "a.txt", "b.txt");
+    expect(&t, 0, "a one");
+    press(&t, "j");
+    press(&t, "j");
+    expect(&t, 0, "a three");
+    press(&t, "ma");
+    press(&t, ":n");
+    expect(&t, 0, "b one");
+    press(&t, "'a");
+    bottom(&t, "a.txt");
+    CHECK(shows(&t, "a three"));
+    quit(&t);
+}
+
+/* m then a key that is no mark letter says the mark is not valid. */
+static void test_mark_bad(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "m");
+    bottom(&t, "mark: ");
+    press(&t, "1");
+    bottom(&t, "Invalid mark");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+/* ' then a key that is no mark letter says the mark is not valid. */
+static void test_goto_bad(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "'");
+    bottom(&t, "goto mark: ");
+    press(&t, "1");
+    bottom(&t, "Invalid mark");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+/* '<a-z> for a mark that was never set says so. */
+static void test_goto_unset(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "'");
+    bottom(&t, "goto mark: ");
+    press(&t, "b");
+    bottom(&t, "Mark not set");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+/* Esc after m cancels with no message: the footer is back, the page
+ * stays, and the mark was never set. */
+static void test_mark_esc(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    expect(&t, 0, "two");
+    press(&t, "m");
+    bottom(&t, "mark: ");
+    send_key(&t, "\033");
+    bottom(&t, "doc.txt");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Invalid mark") == NULL);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "mark: ") == NULL);
+    expect(&t, 0, "two");
+    press(&t, "j");
+    expect(&t, 0, "three");
+    press(&t, "'a");
+    bottom(&t, "Mark not set");
+    expect(&t, 0, "three");
+    quit(&t);
+}
+
+/* Ctrl-C after m cancels with no message, like Esc: mark c, the letter
+ * in the key itself, was never set. */
+static void test_mark_ctrl_c(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    expect(&t, 0, "two");
+    press(&t, "m");
+    bottom(&t, "mark: ");
+    send_key(&t, "\003");
+    bottom(&t, "doc.txt");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Invalid mark") == NULL);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "mark: ") == NULL);
+    expect(&t, 0, "two");
+    press(&t, "j");
+    expect(&t, 0, "three");
+    press(&t, "'c");
+    bottom(&t, "Mark not set");
+    expect(&t, 0, "three");
+    quit(&t);
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -468,6 +655,17 @@ static const struct {
     {"help_page_up", test_help_page_up},
     {"help_b", test_help_b},
     {"help_end", test_help_end},
+    {"search_missing_back", test_search_missing_back},
+    {"n_no_search", test_n_no_search},
+    {"search_backspace", test_search_backspace},
+    {"search_esc", test_search_esc},
+    {"search_ctrl_c", test_search_ctrl_c},
+    {"mark_file", test_mark_file},
+    {"mark_bad", test_mark_bad},
+    {"goto_bad", test_goto_bad},
+    {"goto_unset", test_goto_unset},
+    {"mark_esc", test_mark_esc},
+    {"mark_ctrl_c", test_mark_ctrl_c},
     // Add new tests above this line.
 };
 
