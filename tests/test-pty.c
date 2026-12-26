@@ -27,7 +27,7 @@ static void test_watch(const char *viewer, const char *path)
 
     // Atomic replacement and temporary absence both use the viewed path.
     char replacement[] = "/tmp/tam-view-watch-XXXXXX";
-    fd = mkstemp(replacement);
+    fd = temp_file(replacement, 0);
     CHECK(fd >= 0 && close(fd) == 0);
     CHECK(rename(path, replacement) == 0);
     expect(&t, 3, "File unavailable");
@@ -71,7 +71,7 @@ static void test_watch(const char *viewer, const char *path)
     send_key(&t, "6g");
     expect(&t, 0, "Second paragraph.");
     char saved[] = "/tmp/tam-view-watch-save-XXXXXX";
-    fd = mkstemp(saved);
+    fd = temp_file(saved, 0);
     CHECK(fd >= 0 && close(fd) == 0);
     write_file(saved, "# Title\n\nInserted above.\n\nFirst paragraph.\n\n"
                       "Second paragraph.\n\nNEW third paragraph.\n\nFourth paragraph.\n");
@@ -262,7 +262,7 @@ static void test_empty_compact(const char *viewer)
 
     // Named 0-byte file: compact status on current row, and clean transition when appended.
     char empty_path[] = "/tmp/tam-view-empty-XXXXXX";
-    int fd = mkstemp(empty_path);
+    int fd = temp_file(empty_path, 0);
     CHECK(fd >= 0);
     close(fd);
 
@@ -323,7 +323,7 @@ static void test_attention_in_place(const char *viewer)
     // page printed below the old one scrolls the screen once per row,
     // which the reader sees as the whole window jumping.
     char md[] = "/tmp/tam-view-attn-XXXXXX.md";
-    int fd = mkstemps(md, 3);
+    int fd = temp_file(md, 3);
     CHECK(fd >= 0 && close(fd) == 0);
     write_file(md, "# Head\n\nLine one\n\nLine two\n\nLine three\n\n"
                    "Line four\n\nLine five\n\nLine six\n\nLine seven\n\n"
@@ -363,7 +363,7 @@ int main(int argc, char **argv)
     CHECK(argc == 2);
     CHECK(unsetenv("NO_COLOR") == 0);
     char path[] = "/tmp/tam-view-test-XXXXXX";
-    int fd = mkstemp(path);
+    int fd = temp_file(path, 0);
     CHECK(fd >= 0 && close(fd) == 0);
 
     test_watch(argv[1], path);
@@ -555,7 +555,7 @@ int main(int argc, char **argv)
 
     // Multiple-file navigation.
     char path2[] = "/tmp/tam-view-test2-XXXXXX";
-    int fd2 = mkstemp(path2);
+    int fd2 = temp_file(path2, 0);
     CHECK(fd2 >= 0 && close(fd2) == 0);
     write_file(path, "file1-a\nfile1-b\nfile1-c\nfile1-d\n");
     write_file(path2, "file2-a\nfile2-b\nfile2-c\nfile2-d\n");
@@ -657,7 +657,7 @@ int main(int argc, char **argv)
     // Right/Left link following & history, mock xdg-open, and OSC 8 on xterm-256color.
     {
         char dir[] = "/tmp/tam-view-links-XXXXXX";
-        CHECK(mkdtemp(dir) != NULL);
+        CHECK(temp_folder(dir) != NULL);
         char md_path[256], html_path[256], mock_bin[256], mock_log[256];
         snprintf(md_path, sizeof(md_path), "%s/index.md", dir);
         snprintf(html_path, sizeof(html_path), "%s/other.html", dir);

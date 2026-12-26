@@ -10,7 +10,6 @@
  * afterwards. The helpers are in pty-harness.h. */
 #include "pty-harness.h"
 
-#include <ftw.h>
 #include <limits.h>
 
 /* The viewer starts, shows a file and quits. "make prove" also runs this on
@@ -73,12 +72,6 @@ static const struct {
     // Add new tests above this line.
 };
 
-static int remove_one(const char *path, const struct stat *st, int type, struct FTW *ftw)
-{
-    (void)st, (void)type, (void)ftw;
-    return remove(path);
-}
-
 // Run one test in a new process and folder. Returns whether it passed.
 static bool run_test(const char *name, void (*run)(const char *), const char *viewer)
 {
@@ -94,7 +87,7 @@ static bool run_test(const char *name, void (*run)(const char *), const char *vi
     }
     int status;
     CHECK(waitpid(child, &status, 0) == child);
-    nftw(dir, remove_one, 8, FTW_DEPTH | FTW_PHYS);
+    remove_tree(dir);
     bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
     if (!ok)
         fprintf(stderr, "FAILED: %s\n", name);

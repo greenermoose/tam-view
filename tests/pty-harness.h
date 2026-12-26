@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -25,11 +26,30 @@
 
 static pid_t active;
 
+// Files and folders made by temp_file and temp_folder. A failed test removes
+// them, since "make prove" makes tests fail on purpose.
+static char temp_names[8][64];
+static int temp_count;
+
+static inline int remove_one(const char *path, const struct stat *st, int type,
+                             struct FTW *ftw)
+{
+    (void)st, (void)type, (void)ftw;
+    return remove(path);
+}
+
+static inline void remove_tree(const char *path)
+{
+    nftw(path, remove_one, 8, FTW_DEPTH | FTW_PHYS);
+}
+
 static inline void check(bool ok, const char *what, int line)
 {
     if (ok)
         return;
     fprintf(stderr, "PTY test line %d: %s\n", line, what);
+    for (int i = 0; i < temp_count; i++)
+        remove_tree(temp_names[i]);
     if (active > 0) {
         kill(active, SIGKILL);
         waitpid(active, NULL, 0);
@@ -38,6 +58,29 @@ static inline void check(bool ok, const char *what, int line)
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
+
+static inline void remember_temp(const char *path)
+{
+    CHECK(temp_count < 8 && strlen(path) < sizeof(temp_names[0]));
+    strcpy(temp_names[temp_count++], path);
+}
+
+// mkstemps and mkdtemp, with the name kept for a failed test to remove.
+static inline int temp_file(char *path, int suffix)
+{
+    int fd = mkstemps(path, suffix);
+    if (fd >= 0)
+        remember_temp(path);
+    return fd;
+}
+
+static inline char *temp_folder(char *path)
+{
+    if (!mkdtemp(path))
+        return NULL;
+    remember_temp(path);
+    return path;
+}
 
 struct screen {
     char cell[ROWS][COLS + 1];
