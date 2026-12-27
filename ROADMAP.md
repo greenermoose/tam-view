@@ -3,7 +3,7 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.19` (branch `dev`)
+- **Current version:** `0.4.20` (branch `dev`)
 - **Progress:** PH01 to PH05 done; PH06 in progress
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
@@ -69,7 +69,7 @@ viewer, written in C17 on top of `libtam`.
 | **0.4.17** | VT03: searching and marks | Done (2026-12-26) |
 | **0.4.18** | VT04: several files | Done (2026-12-26) |
 | **0.4.19** | VT05: moving and stopping | Done (2026-12-26) |
-| **0.4.20** | VT06: options | Planned |
+| **0.4.20** | VT06: options | Done (2026-12-26) |
 
 ## How a milestone is done
 

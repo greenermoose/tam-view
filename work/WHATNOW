@@ -6,6 +6,13 @@ Updated: 2026-12-26, with W25
 
 STATE
 
+  0.4.20 on dev: VT06, options (W26). The 12 VT06 entries in
+  tests/keys.lua each have their own test in tests/test-keys.c,
+  and make prove notices every break. Every entry in
+  tests/keys.lua now has a test or a bug record. The viewer is
+  unchanged. Not installed. VT07, the review, is next and is
+  not Muse's to do.
+
   0.4.19 on dev: VT05, moving and stopping (W25). The 12 VT05
   entries in tests/keys.lua each have their own test in
   tests/test-keys.c, and make prove notices every break. The

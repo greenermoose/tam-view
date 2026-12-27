@@ -974,6 +974,189 @@ static void test_esc_follow(const char *viewer)
     close_terminal(&t);
 }
 
+/* Run the viewer with redirected output, with a known TERM and no
+ * NO_COLOR, and show its error output if it fails. */
+static int piped_render(const char *viewer, const char *const args[],
+                        char *out, size_t cap)
+{
+    char err[4096];
+    CHECK(setenv("TERM", "xterm", 1) == 0);
+    CHECK(unsetenv("NO_COLOR") == 0);
+    int status = run_piped(viewer, args, "", out, cap, err, sizeof(err));
+    if (status != 0)
+        fprintf(stderr, "viewer said: %s", err);
+    return status;
+}
+
+/* Run the viewer with a terminal on stdin and stdout but no file, and
+ * copy its error output to `err`. Returns the exit status. */
+static int run_tty_no_file(const char *viewer, char *err, size_t cap)
+{
+    char *argv[] = {(char *)viewer, NULL};
+    int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+    CHECK(master >= 0);
+    CHECK(grantpt(master) == 0 && unlockpt(master) == 0);
+    const char *slave_name = ptsname(master);
+    CHECK(slave_name);
+    int slave = open(slave_name, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    CHECK(slave >= 0);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        int efd = open(".err", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        CHECK(setsid() >= 0 && ioctl(slave, TIOCSCTTY, 0) == 0);
+        CHECK(dup2(slave, STDIN_FILENO) >= 0 &&
+              dup2(slave, STDOUT_FILENO) >= 0 && efd >= 0 &&
+              dup2(efd, STDERR_FILENO) >= 0);
+        CHECK(setenv("TERM", "linux", 1) == 0);
+        execv(viewer, argv);
+        _exit(127);
+    }
+    close(slave);
+    int status;
+    CHECK(waitpid(child, &status, 0) == child && WIFEXITED(status));
+    close(master);
+    read_file(".err", err, cap);
+    return WEXITSTATUS(status);
+}
+
+/* --quit-at-eof returns at the end of the file by itself, like -E. */
+static void test_opt_quit_at_eof(const char *viewer)
+{
+    new_file("a.txt", "first\nsecond\nthird\n");
+    struct terminal t = OPEN(viewer, "--quit-at-eof", "a.txt");
+    finish(&t, 0, 7);
+    CHECK(contains(&t, 0, "first") && contains(&t, 2, "third"));
+    close_terminal(&t);
+}
+
+/* --no-quit-at-eof after -E waits at the end of the file for q. */
+static void test_opt_no_quit_at_eof(const char *viewer)
+{
+    new_file("a.txt", "first\nsecond\nthird\n");
+    struct terminal t = OPEN(viewer, "-E", "--no-quit-at-eof", "a.txt");
+    bottom(&t, "End of file");
+    quit(&t);
+}
+
+/* --color=always colors rendered output that is not a terminal. */
+static void test_opt_color_always(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSome **bold** text.\n");
+    const char *args[] = {"-R", "--ascii", "--color=always", "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "Heading"));
+    CHECK(strstr(out, "\033["));
+}
+
+/* --color=auto after --color turns color back off when piped. */
+static void test_opt_color_auto(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSome **bold** text.\n");
+    const char *args[] = {"-R", "--ascii", "--color", "--color=auto",
+                          "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "Heading"));
+    CHECK(!strstr(out, "\033"));
+}
+
+/* --no-color shows a rendered page on a terminal with no color at all. */
+static void test_opt_no_color(const char *viewer)
+{
+    new_file("a.md", "# Heading\n\nSome **bold** text.\n");
+    struct terminal t = start_argv(viewer,
+                                   (const char *const[]){"-R", "--ascii",
+                                                          "--no-color",
+                                                          "a.md", NULL},
+                                   -1, -1, "xterm", 8, 60, NULL);
+    expect(&t, 0, "Heading");
+    CHECK(t.screen.sgr_count == 0);
+    quit(&t);
+}
+
+/* --color=never is accepted and shows no color when piped. */
+static void test_opt_color_never(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSome **bold** text.\n");
+    const char *args[] = {"-R", "--ascii", "--color=never", "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "Heading"));
+    CHECK(!strstr(out, "\033"));
+}
+
+/* --hyperlinks=always emits OSC 8 links when output is not a terminal. */
+static void test_opt_hyperlinks_always(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSee [item](https://example.org).\n");
+    const char *args[] = {"-R", "--ascii", "--hyperlinks=always",
+                          "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "\033]8;;https://example.org\033\\"));
+}
+
+/* --hyperlinks=auto after --hyperlinks turns links off when piped. */
+static void test_opt_hyperlinks_auto(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSee [item](https://example.org).\n");
+    const char *args[] = {"-R", "--ascii", "--hyperlinks",
+                          "--hyperlinks=auto", "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "item"));
+    CHECK(!strstr(out, "\033]8;;"));
+}
+
+/* --no-hyperlinks after --hyperlinks turns links off when piped. */
+static void test_opt_no_hyperlinks(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSee [item](https://example.org).\n");
+    const char *args[] = {"-R", "--ascii", "--hyperlinks",
+                          "--no-hyperlinks", "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "item"));
+    CHECK(!strstr(out, "\033]8;;"));
+}
+
+/* --hyperlinks=never is accepted and emits no OSC 8 links when piped. */
+static void test_opt_hyperlinks_never(const char *viewer)
+{
+    char out[8192];
+    new_file("a.md", "# Heading\n\nSee [item](https://example.org).\n");
+    const char *args[] = {"-R", "--ascii", "--hyperlinks=never",
+                          "a.md", NULL};
+    CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
+    CHECK(strstr(out, "item"));
+    CHECK(!strstr(out, "\033]8;;"));
+}
+
+/* No file and no pipe: usage as an error, with exit status 2. */
+static void test_no_file_no_pipe(const char *viewer)
+{
+    char err[4096];
+    CHECK(run_tty_no_file(viewer, err, sizeof(err)) == 2);
+    CHECK(strstr(err, "Usage: tam-view"));
+}
+
+/* TERM=dumb prints the text and stops: no pager, no footer, no keys. */
+static void test_term_dumb(const char *viewer)
+{
+    new_file("a.txt", "one\ntwo\nthree\n");
+    struct terminal t = start_argv(viewer,
+                                   (const char *const[]){"a.txt", NULL},
+                                   -1, -1, "dumb", 8, 60, NULL);
+    expect(&t, 0, "one");
+    expect(&t, 1, "two");
+    expect(&t, 2, "three");
+    expect_blank(&t, 7);
+    finish(&t, 0, 3);
+    close_terminal(&t);
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -1040,6 +1223,18 @@ static const struct {
     {"ctrl_c_highlight", test_ctrl_c_highlight},
     {"esc_search", test_esc_search},
     {"esc_follow", test_esc_follow},
+    {"opt_quit_at_eof", test_opt_quit_at_eof},
+    {"opt_no_quit_at_eof", test_opt_no_quit_at_eof},
+    {"opt_color_always", test_opt_color_always},
+    {"opt_color_auto", test_opt_color_auto},
+    {"opt_no_color", test_opt_no_color},
+    {"opt_color_never", test_opt_color_never},
+    {"opt_hyperlinks_always", test_opt_hyperlinks_always},
+    {"opt_hyperlinks_auto", test_opt_hyperlinks_auto},
+    {"opt_no_hyperlinks", test_opt_no_hyperlinks},
+    {"opt_hyperlinks_never", test_opt_hyperlinks_never},
+    {"no_file_no_pipe", test_no_file_no_pipe},
+    {"term_dumb", test_term_dumb},
     // Add new tests above this line.
 };
 

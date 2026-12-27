@@ -1,0 +1,63 @@
+W26 VT06 OPTIONS
+
+Date: 2026-12-26
+AI harness: Muse Code
+AI model: muse-ember-1.1
+Commits: the VT06 commit adding this record
+Continues: W25
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-view", then "go".
+
+DONE
+
+  - VT06 (plans/P06-tests-before-the-port.md): one test in
+    tests/test-keys.c for each of the 12 VT06 entries in
+    tests/keys.lua: opt_quit_at_eof, opt_no_quit_at_eof,
+    opt_color_always, opt_color_auto, opt_no_color,
+    opt_color_never, opt_hyperlinks_always,
+    opt_hyperlinks_auto, opt_no_hyperlinks,
+    opt_hyperlinks_never, no_file_no_pipe and term_dumb.
+    Each entry names its test, so no entry in tests/keys.lua
+    is without a test or a bug record.
+  - Slice-local helpers: piped_render (redirected rendered
+    output with a known TERM and no NO_COLOR) and
+    run_tty_no_file (a terminal on stdin and stdout, error
+    output captured), both added in tests/test-keys.c only.
+  - The colour and hyperlink tests check the effect, not
+    only that the option is accepted: =always forms must
+    emit SGR or OSC 8 bytes when piped, =auto and --no-*
+    forms after their enabling twins must emit none, and
+    opt_no_color opens a rendered page on a terminal and
+    requires sgr_count 0, as P06 says, because its break
+    (NEVER to AUTO) is invisible when piped.
+  - opt_quit_at_eof exits by itself at the end of the file;
+    opt_no_quit_at_eof after -E waits there for q.
+    no_file_no_pipe needs a terminal stdin, so it cannot
+    use run_piped. term_dumb prints the text, exits on its
+    own and draws no footer.
+  - VERSION 0.4.20, ROADMAP row, plan status, this record
+    and WHATNOW updated. The viewer is unchanged. Not
+    installed.
+
+FAILED
+
+  - Nothing remains. No test needed correcting while
+    developing.
+  - make sanitize fails inside the agent sandbox
+    (LeakSanitizer under ptrace); the gate passes when run
+    outside it. Test behavior is unchanged either way.
+
+VERIFIED
+
+  - make test passes (74 key tests).
+  - make prove ONLY=<id> said Proved 1 for each of the 12.
+  - make check-slice SLICE=VT06 passes (see the commit).
+
+HANDOFF
+
+  - VT01 to VT06 are done. VT07, the review, is next and
+    needs a model that is not Muse: compare tests/keys.lua
+    with handle_key and the options in src/main.c, try five
+    breaks that are not in the list, and close P06.
