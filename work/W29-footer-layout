@@ -1,0 +1,17 @@
+W29   footer layout (0.4.23)
+
+Date: 2026-12-27
+Branch: dev
+Version: 0.4.23
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  "Make this footer layout the rule for all terminal programs"
+
+DONE
+
+  - The bottom row follows the new layout (libtam 0.50.0).
+  - make test passes.
+  - Not installed.

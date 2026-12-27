@@ -6,6 +6,9 @@ Updated: 2026-12-27, with W28
 
 STATE
 
+  0.4.23 on dev (W29): one footer layout, keys at the left and name and
+  version at the right. Not yet tried by Fred.
+
   0.4.22 on dev, shared interface (W28). Status, help, commands,
   prompts and mouse controls use libtam 0.47.1. Ctrl+O opens a path
   through tam-open and restores the page on return. Document links

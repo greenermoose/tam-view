@@ -3,10 +3,9 @@
 
 #include <tam_uni.h>
 #include <tam.h>
-/* The shared interface requires libtam 0.47.1. */
-#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 47 || \
-    (TAM_VERSION_MINOR == 47 && TAM_VERSION_PATCH < 1))
-#error "tam-view needs libtam 0.47.1 or later"
+/* The shared interface requires libtam 0.50.0. */
+#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 50
+#error "tam-view needs libtam 0.50.0 or later"
 #endif
 
 #include <errno.h>

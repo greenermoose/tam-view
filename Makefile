@@ -45,7 +45,7 @@ _all:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
-	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 47 || (TAM_VERSION_MINOR == 47 && TAM_VERSION_PATCH < 1))\n#error libtam 0.47.1 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.47.1 or later, with libtam-render' >&2; exit 1; }
+	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 50\n#error libtam 0.50.0 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.50.0 or later, with libtam-render' >&2; exit 1; }
 
 $(OBJECTS): | libtam-check
 

@@ -3,7 +3,7 @@
 #include <string.h>
 
 static const tam_tui_action_t commands[] = {
-    {"guidance", "Help", {"g", "Ctrl+G", "h"}, TAM_TUI_HINT},
+    {"guidance", "Guide", {"g", "Ctrl+G", "h"}, TAM_TUI_HINT},
     {"quit", "Quit", {"q", "Ctrl+Q"}, TAM_TUI_HINT},
     {"execute", "Commands", {"Ctrl+E"}, TAM_TUI_HINT},
     {"open", "Open File", {"Ctrl+O"}, TAM_TUI_MENU},

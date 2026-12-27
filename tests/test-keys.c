@@ -292,7 +292,7 @@ static struct terminal open_help(const char *viewer, const char *key)
 {
     struct terminal t = open_doc(viewer);
     press(&t, key);
-    wait_shows(&t, "- Help -");
+    wait_shows(&t, "- Guide -");
     return t;
 }
 
@@ -300,7 +300,7 @@ static void test_guidance(const char *viewer)
 {
     struct terminal t = open_help(viewer, "g");
     press(&t, "g");
-    wait_hidden(&t, "- Help -");
+    wait_hidden(&t, "- Guide -");
     expect(&t, 0, "one");
     quit(&t);
 }
@@ -309,7 +309,7 @@ static void test_help_h(const char *viewer)
 {
     struct terminal t = open_help(viewer, "h");
     send_key(&t, "\033");
-    wait_hidden(&t, "- Help -");
+    wait_hidden(&t, "- Guide -");
     expect(&t, 0, "one");
     quit(&t);
 }
@@ -318,14 +318,14 @@ static void test_help_ctrl_g(const char *viewer)
 {
     struct terminal t = open_help(viewer, "\007");
     press(&t, "\007");
-    wait_hidden(&t, "- Help -");
+    wait_hidden(&t, "- Guide -");
     quit(&t);
 }
 
 static void test_help_navigation(const char *viewer)
 {
     struct terminal t = open_help(viewer, "g");
-    const char *first = "g              Help";
+    const char *first = "g              Guide";
     wait_shows(&t, first);
     press(&t, "\033[B");
     wait_hidden(&t, first);
@@ -340,7 +340,7 @@ static void test_help_navigation(const char *viewer)
     press(&t, "\033[H");
     wait_shows(&t, first);
     press(&t, "q");
-    wait_hidden(&t, "- Help -");
+    wait_hidden(&t, "- Guide -");
     quit(&t);
 }
 
@@ -408,7 +408,7 @@ static void test_search_guidance(const char *viewer)
     press(&t, "\006need");
     bottom(&t, "need");
     press(&t, "\007");
-    wait_shows(&t, "- Help -");
+    wait_shows(&t, "- Guide -");
     press(&t, "\007");
     bottom(&t, "need");
     press(&t, "le\r");
@@ -884,12 +884,12 @@ static void test_mouse_controls(const char *viewer)
                          "eight\nnine\nten\neleven\ntwelve\n");
     const char *const args[] = {"--ascii", "guide.txt", NULL};
     struct terminal t = start_argv(viewer, args, -1, -1, "xterm", 8, 60, NULL);
-    bottom(&t, "g Help");
+    bottom(&t, "g Guide");
     CHECK(t.screen.mouse_on);
-    click_text(&t, "g Help");
-    wait_shows(&t, "- Help -");
+    click_text(&t, "g Guide");
+    wait_shows(&t, "- Guide -");
     send_key(&t, "\033");
-    wait_hidden(&t, "- Help -");
+    wait_hidden(&t, "- Guide -");
     press(&t, "\033[<65;6;3M");
     expect(&t, 0, "four");
     press(&t, "\033[<64;6;3M");

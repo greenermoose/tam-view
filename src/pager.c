@@ -798,6 +798,7 @@ static tam_tui_status_t status_line(struct pager *p)
         .left = p->status_left,
         .hints = hints,
         .version = p->status_version ? VIEW_VERSION : NULL,
+        .name = "tam-view",
     };
 }
 
