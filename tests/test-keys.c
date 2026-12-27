@@ -748,6 +748,232 @@ static void test_colon_ctrl_c(const char *viewer)
     quit(&t);
 }
 
+/* Enter with no link chosen moves one line down, like j. */
+static void test_enter_line(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "\r");
+    expect(&t, 0, "two");
+    quit(&t);
+}
+
+/* End shows the last page: the final line comes into view. */
+static void test_end(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    CHECK(!shows(&t, "twelve"));
+    press(&t, "\033[F");
+    CHECK(shows(&t, "twelve"));
+    CHECK(!contains(&t, 0, "one"));
+    quit(&t);
+}
+
+/* Home goes back to the start of the file. */
+static void test_home(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    press(&t, "j");
+    expect(&t, 0, "three");
+    press(&t, "\033[H");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+/* < goes back to the start of the file, like Home. */
+static void test_less_than(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    press(&t, "j");
+    expect(&t, 0, "three");
+    press(&t, "<");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+/* Typing a number shows it on the bottom row before it is used. */
+static void test_count_shown(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "42") == NULL);
+    press(&t, "42");
+    bottom(&t, "42");
+    quit(&t);
+}
+
+/* One long digit line and short lines after it, for scrolling tests. */
+static struct terminal open_long(const char *viewer)
+{
+    new_file("long.txt",
+             "0123456789" "0123456789" "0123456789" "0123456789"
+             "0123456789" "0123456789" "0123456789" "0123456789" "\n"
+             "second line here\n"
+             "third line here\n"
+             "fourth line here\n");
+    struct terminal t = OPEN(viewer, "long.txt");
+    expect(&t, 0, "0123456789");
+    return t;
+}
+
+/* 5 Right scrolls five columns, not the usual half screen width:
+ * the row then starts at the sixth digit. */
+static void test_count_right(const char *viewer)
+{
+    struct terminal t = open_long(viewer);
+    press(&t, "5");
+    press(&t, "\033[C");
+    expect(&t, 0, "5678901234");
+    quit(&t);
+}
+
+/* Wait until text shows on some row, or no longer does. A rendered
+ * page can paint in more than one frame, so an instant check after
+ * opening or pressing a key can look too early. */
+static void wait_shows(struct terminal *t, const char *text)
+{
+    for (int i = 0; i < 3000 && !shows(t, text); i++)
+        drain(t, 1);
+    CHECK(shows(t, text));
+}
+
+static void wait_hidden(struct terminal *t, const char *text)
+{
+    for (int i = 0; i < 3000 && shows(t, text); i++)
+        drain(t, 1);
+    CHECK(!shows(t, text));
+}
+
+/* A rendered page whose link line is too long for the screen and
+ * wraps: "tailmark" shows on the wrapped second row. Scrolling
+ * right by half the width (30 columns on this screen) shifts every
+ * row, so the mark scrolls out of view. */
+static struct terminal open_long_link(const char *viewer)
+{
+    new_file("other.md", "# Other\n\nOther words here.\n");
+    new_file("index.md", "# Title\n\n"
+             "See [Other](other.md) here and then quite a lot of other words "
+             "0123456789ABCDEFGHIJ tailmark end.\n\n"
+             "One\n\nTwo\n\nThree\n\nFour\n");
+    struct terminal t = OPEN(viewer, "index.md");
+    expect(&t, 0, "Title");
+    wait_shows(&t, "tailmark");
+    press(&t, "\t");
+    bottom(&t, "other.md");
+    return t;
+}
+
+/* Shift-Right scrolls right even though a link is chosen: the mark
+ * scrolls out of view, the page stays on index.md, and the linked
+ * page ("Other words here") never shows. */
+static void test_shift_right(const char *viewer)
+{
+    struct terminal t = open_long_link(viewer);
+    press(&t, "\033[1;2C");
+    wait_hidden(&t, "tailmark");
+    CHECK(!shows(&t, "Other words here"));
+    bottom(&t, "index.md");
+    quit(&t);
+}
+
+/* Shift-Left scrolls left and never goes back in link history:
+ * at the left edge it must not say there is nowhere to return to,
+ * and after scrolling right it brings the scrolled-off text back. */
+static void test_shift_left(const char *viewer)
+{
+    struct terminal t = open_long_link(viewer);
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "No link history") == NULL);
+    press(&t, "\033[1;2D");
+    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "No link history") == NULL);
+    expect(&t, 0, "Title");
+    press(&t, "\033[1;2C");
+    wait_hidden(&t, "tailmark");
+    press(&t, "\033[1;2D");
+    wait_shows(&t, "tailmark");
+    quit(&t);
+}
+
+/* S twice restores wrapping: the first S chops the long line, the
+ * second brings its wrapped second row back under the first. */
+static void test_s_again(const char *viewer)
+{
+    struct terminal t = open_long(viewer);
+    CHECK(contains(&t, 1, "0123456789"));
+    press(&t, "S");
+    bottom(&t, "Chop long lines");
+    expect(&t, 1, "second line here");
+    press(&t, "S");
+    bottom(&t, "Wrap long lines");
+    CHECK(contains(&t, 1, "0123456789"));
+    quit(&t);
+}
+
+/* Ctrl-C clears the search color, like Esc: the message shows and
+ * the matched text is no longer styled. Kept apart from the search
+ * prompt tests because 0.9 makes Ctrl-C mean Copy. */
+static void test_ctrl_c_highlight(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "/needle\r");
+    expect(&t, 2, "eight needle");
+    expect_styled(&t, 2, 6, true);
+    send_key(&t, "\003");
+    bottom(&t, "Highlight cleared");
+    expect_styled(&t, 2, 6, false);
+    quit(&t);
+}
+
+/* Esc stops a search that is still running on an open pipe: the
+ * "Searching" message becomes "Canceled" and the page stays put.
+ * The Ctrl-C twin is in tests/test-pty.c ("Searching"). */
+static void test_esc_search(const char *viewer)
+{
+    int stream[2];
+    CHECK(pipe(stream) == 0);
+    struct terminal t = start(viewer, NULL, stream[0], stream[1]);
+    close(stream[0]);
+    started(&t, viewer);
+    const char chunk[] = "alpha\nbeta\ngamma\ndelta\n";
+    CHECK(write(stream[1], chunk, sizeof(chunk) - 1) ==
+          (ssize_t)sizeof(chunk) - 1);
+    expect(&t, 2, "gamma");
+    send_key(&t, "/later\r");
+    expect(&t, 3, "Searching");
+    send_key(&t, "\033");
+    expect(&t, 3, "Canceled");
+    CHECK(contains(&t, 0, "alpha"));
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close(stream[1]);
+    close_terminal(&t);
+}
+
+/* Esc stops following a growing pipe, like Ctrl-C in
+ * tests/test-pty.c: the bottom row says follow stopped. */
+static void test_esc_follow(const char *viewer)
+{
+    int stream[2];
+    CHECK(pipe(stream) == 0);
+    struct terminal t = start(viewer, "-", stream[0], stream[1]);
+    close(stream[0]);
+    started(&t, viewer);
+    expect_blank(&t, 3);
+    const char initial[] = "log1\nlog2\nlog3\nlog4\n";
+    CHECK(write(stream[1], initial, sizeof(initial) - 1) ==
+          (ssize_t)sizeof(initial) - 1);
+    expect(&t, 2, "log3");
+    send_key(&t, "F");
+    expect(&t, 2, "log4");
+    CHECK(write(stream[1], "log5\n", 5) == 5);
+    expect(&t, 2, "log5");
+    send_key(&t, "\033");
+    expect(&t, 3, "Follow stopped");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close(stream[1]);
+    close_terminal(&t);
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -802,6 +1028,18 @@ static const struct {
     {"colon_q", test_colon_q},
     {"colon_esc", test_colon_esc},
     {"colon_ctrl_c", test_colon_ctrl_c},
+    {"enter_line", test_enter_line},
+    {"end", test_end},
+    {"home", test_home},
+    {"less_than", test_less_than},
+    {"count_shown", test_count_shown},
+    {"count_right", test_count_right},
+    {"shift_right", test_shift_right},
+    {"shift_left", test_shift_left},
+    {"s_again", test_s_again},
+    {"ctrl_c_highlight", test_ctrl_c_highlight},
+    {"esc_search", test_esc_search},
+    {"esc_follow", test_esc_follow},
     // Add new tests above this line.
 };
 

@@ -1,0 +1,63 @@
+W25 VT05 MOVING AND STOPPING
+
+Date: 2026-12-26
+AI harness: Muse Code
+AI model: muse-ember-1.1
+Commits: the VT05 commit adding this record
+Continues: W24
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-view", then "go".
+
+DONE
+
+  - VT05 (plans/P06-tests-before-the-port.md): one test in
+    tests/test-keys.c for each of the 12 VT05 entries in
+    tests/keys.lua: enter_line, end, home, less_than,
+    count_shown, count_right, shift_right, shift_left,
+    s_again, ctrl_c_highlight, esc_search and esc_follow.
+    Each entry names its test.
+  - Slice-local helpers: open_long (one 80-digit line for
+    count_right and s_again) and open_long_link (a rendered
+    index.md whose long link line wraps, with other.md as
+    the page a wrong Shift-Right would land on).
+  - Shift-Right/Shift-Left use CSI 1;2C / 1;2D. With a link
+    chosen, Shift-Right scrolls instead of following: the
+    wrapped tailmark scrolls out of view and the footer
+    still names index.md. Shift-Left at the left edge does
+    not say "No link history", and scrolls back after
+    Shift-Right.
+  - ctrl_c_highlight is kept apart from the VT03 search
+    prompt tests, as P06 says, because 0.9 makes Ctrl-C
+    mean Copy. esc_search leaves the pipe open with a
+    search running, as P06 says, and Esc cancels it;
+    esc_follow stops pipe following the same way.
+  - VERSION 0.4.19, ROADMAP row, plan status, this record
+    and WHATNOW updated. The viewer is unchanged. Not
+    installed.
+
+FAILED
+
+  - Nothing remains. New tests needed correcting while
+    developing: the search hit lands on row 2, not row 0
+    (ctrl_c_highlight); rendered lines wrap, so the shift
+    tests assert on the wrapped tailmark scrolling out of
+    view instead of past column 60; and a rendered page can
+    paint in more than one frame, so the shift tests wait
+    for the mark to show or hide instead of checking at
+    once (found by the 20-times run under load).
+  - make sanitize fails inside the agent sandbox
+    (LeakSanitizer under ptrace); the gate passes when run
+    outside it. Test behavior is unchanged either way.
+
+VERIFIED
+
+  - make test passes (62 key tests).
+  - make prove ONLY=<id> said Proved 1 for each of the 12.
+  - make check-slice SLICE=VT05 passes (see the commit).
+
+HANDOFF
+
+  - VT06, options, is next: first todo slice in P06 that
+    Muse may do. VT07 is a review by a different model.
