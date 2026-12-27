@@ -2,9 +2,14 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-27, with W27
+Updated: 2026-12-27, with W28
 
 STATE
+
+  0.4.22 on dev, shared interface (W28). Status, help, commands,
+  prompts and mouse controls use libtam 0.47.1. Ctrl+O opens a path
+  through tam-open and restores the page on return. Document links
+  still navigate inside the viewer. Automated checks passed.
 
   0.4.21 on dev: VT07 closes P06 (W27). The independent review is in
   reviews/R2-key-and-option-tests.md. make prove detects all 140
@@ -112,8 +117,8 @@ STATE
 
 NEXT
 
-  1. NB21, the Tamlinux 0.9 port to libtam's shared interface. Use the
-     P06 tests as the baseline and record intentional key changes.
+  1. Finish the shared-interface trial in tam-last, tam-balm and on
+     the kernel console. Then move to PDF and Word text.
   2. Check reader issues against 0.4.11, included in Tamlinux 0.8.7
      (Run).
   3. Later optional slices: man page, or additional
@@ -121,7 +126,8 @@ NEXT
 
 WAITING FOR FRED
 
-  Nothing.
+  Try 0.4.22 with keyboard and mouse in tam-last and tam-balm, and
+  with keyboard on the kernel console.
 
 WATCH OUT
 

@@ -86,39 +86,26 @@ return {
       test = "test-pty",
       find = "movement = -(p->height + 1) / 2;",
       replace = "movement = -1;" },
-    { id = "G", keys = "G",
-      does = "Last page",
-      test = "test-pty",
-      find = "c == 'G' || key.type == TAM_KEY_END",
-      replace = "key.type == TAM_KEY_END" },
     { id = "end", keys = "End",
       does = "Last page",
-      slice = "VT05",
       test = "end",
-      find = "c == 'G' || key.type == TAM_KEY_END",
-      replace = "c == 'G'" },
-    { id = "line-number", keys = "Ng",
-      does = "Go to line N of the file",
+      find = "} else if (key.type == TAM_KEY_END) {",
+      replace = "} else if (false) {" },
+    { id = "line-number", keys = "Commands / Go to Line",
+      does = "Go to a numbered line",
       test = "test-pty",
-      find = "p->remaining = count - 1;",
-      replace = "p->remaining = count;" },
-    { id = "1g", keys = "1g",
-      does = "Start of the file",
-      test = "test-pty",
-      find = "(c == 'g' && count > 0) || key.type == TAM_KEY_HOME || c == '<'",
-      replace = "(c == 'g' && count > 1) || key.type == TAM_KEY_HOME || c == '<'" },
+      find = "p->remaining = line - 1;",
+      replace = "p->remaining = line;" },
     { id = "home", keys = "Home",
       does = "Start of the file",
-      slice = "VT05",
       test = "home",
-      find = "(c == 'g' && count > 0) || key.type == TAM_KEY_HOME || c == '<'",
-      replace = "(c == 'g' && count > 0) || c == '<'" },
+      find = "key.type == TAM_KEY_HOME || c == '<'",
+      replace = "c == '<'" },
     { id = "less-than", keys = "<",
       does = "Start of the file",
-      slice = "VT05",
       test = "less_than",
-      find = "(c == 'g' && count > 0) || key.type == TAM_KEY_HOME || c == '<'",
-      replace = "(c == 'g' && count > 0) || key.type == TAM_KEY_HOME" },
+      find = "key.type == TAM_KEY_HOME || c == '<'",
+      replace = "key.type == TAM_KEY_HOME" },
     { id = "count-shown", keys = "a number",
       does = "The bottom row shows the number being typed",
       slice = "VT05",
@@ -282,134 +269,39 @@ return {
                 catch_link_on_attn(p, -1);]],
       replace = "catch_link_on_attn(p, -1);" },
 
-    -- The help guide
+    -- The shared guide owns overlay navigation. test-keys exercises that
+    -- integration, and these mutations exercise how the pager opens it.
     { id = "g", keys = "g",
       does = "Open help",
-      test = "test-pty",
-      find = "c == 'g' && count == 0",
-      replace = "c == 'g' && count == 1" },
+      test = "guidance",
+      file = "src/interface.c",
+      find = '{"g", "Ctrl+G", "h"}',
+      replace = '{"Ctrl+G", "h"}' },
     { id = "h", keys = "h",
       does = "Open help",
-      test = "test-pty",
-      find = "} else if (c == 'h') {",
-      replace = "} else if (c == '\\1') {" },
-    { id = "help-g", keys = "g in help",
-      does = "Close help",
-      test = "test-pty",
-      find = "if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {",
-      replace = "if (c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {" },
-    { id = "help-h", keys = "h in help",
-      does = "Close help",
       test = "help_h",
-      slice = "VT02",
-      find = "if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {",
-      replace = "if (c == 'g' || key.type == TAM_KEY_ESC || ctrl_c) {" },
-    { id = "help-esc", keys = "Esc in help",
-      does = "Close help",
-      test = "help_esc",
-      slice = "VT02",
-      find = "if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {",
-      replace = "if (c == 'g' || c == 'h' || ctrl_c) {" },
-    { id = "help-ctrl-c", keys = "Ctrl-C in help",
-      does = "Close help",
-      test = "help_ctrl_c",
-      slice = "VT02",
-      find = "if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {",
-      replace = "if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC) {" },
-    { id = "help-q", keys = "q in help",
-      does = "Quit the viewer",
-      test = "help_q",
-      slice = "VT02",
-      find = [[p->prompt = COMMAND;
-            p->quit = true;]],
-      replace = [[p->prompt = COMMAND;
-            p->redraw = true;]] },
-    { id = "help-down", keys = "Down in help",
-      does = "Next line of help",
-      test = "help_down",
-      slice = "VT02",
-      find = "key.type == TAM_KEY_DOWN || c == 'j' || key.type == TAM_KEY_ENTER) {",
-      replace = "c == 'j' || key.type == TAM_KEY_ENTER) {" },
-    { id = "help-j", keys = "j in help",
-      does = "Next line of help",
-      test = "help_j",
-      slice = "VT02",
-      find = "key.type == TAM_KEY_DOWN || c == 'j' || key.type == TAM_KEY_ENTER) {",
-      replace = "key.type == TAM_KEY_DOWN || key.type == TAM_KEY_ENTER) {" },
-    { id = "help-enter", keys = "Enter in help",
-      does = "Next line of help",
-      test = "help_enter",
-      slice = "VT02",
-      find = "key.type == TAM_KEY_DOWN || c == 'j' || key.type == TAM_KEY_ENTER) {",
-      replace = "key.type == TAM_KEY_DOWN || c == 'j') {" },
-    { id = "help-up", keys = "Up in help",
-      does = "Previous line of help",
-      test = "help_up",
-      slice = "VT02",
-      find = [[key.type == TAM_KEY_UP || c == 'k') {
-            if (p->help_offset > 0)]],
-      replace = [[c == 'k') {
-            if (p->help_offset > 0)]] },
-    { id = "help-k", keys = "k in help",
-      does = "Previous line of help",
-      test = "help_k",
-      slice = "VT02",
-      find = [[key.type == TAM_KEY_UP || c == 'k') {
-            if (p->help_offset > 0)]],
-      replace = [[key.type == TAM_KEY_UP) {
-            if (p->help_offset > 0)]] },
-    { id = "help-page-down", keys = "Page Down in help",
-      does = "Next page of help",
-      test = "help_page_down",
-      slice = "VT02",
-      find = [[key.type == TAM_KEY_PAGE_DOWN || c == ' ') {
-            p->help_offset]],
-      replace = [[c == ' ') {
-            p->help_offset]] },
-    { id = "help-space", keys = "Space in help",
-      does = "Next page of help",
-      test = "help_space",
-      slice = "VT02",
-      find = [[key.type == TAM_KEY_PAGE_DOWN || c == ' ') {
-            p->help_offset]],
-      replace = [[key.type == TAM_KEY_PAGE_DOWN) {
-            p->help_offset]] },
-    { id = "help-page-up", keys = "Page Up in help",
-      does = "Previous page of help",
-      test = "help_page_up",
-      slice = "VT02",
-      find = [[key.type == TAM_KEY_PAGE_UP || c == 'b') {
-            p->help_offset]],
-      replace = [[c == 'b') {
-            p->help_offset]] },
-    { id = "help-b", keys = "b in help",
-      does = "Previous page of help",
-      test = "help_b",
-      slice = "VT02",
-      find = [[key.type == TAM_KEY_PAGE_UP || c == 'b') {
-            p->help_offset]],
-      replace = [[key.type == TAM_KEY_PAGE_UP) {
-            p->help_offset]] },
-    { id = "help-end", keys = "Space in help",
-      does = "Help stops with its last line on the bottom text row",
-      test = "help_end",
-      slice = "VT02",
-      find = [[if (p->help_offset > max_off)
-            p->help_offset = max_off;]],
-      replace = [[if (p->help_offset > max_off + 3)
-            p->help_offset = max_off + 3;]] },
+      file = "src/interface.c",
+      find = '{"g", "Ctrl+G", "h"}',
+      replace = '{"g", "Ctrl+G"}' },
+    { id = "ctrl-g", keys = "Ctrl+G",
+      does = "Open help",
+      test = "help_ctrl_g",
+      file = "src/interface.c",
+      find = '{"g", "Ctrl+G", "h"}',
+      replace = '{"g", "h"}' },
 
     -- Searching
     { id = "slash", keys = "/",
-      does = "Find forward",
+      does = "Open forward search",
       test = "test-pty",
-      find = "p->prompt == FIND_FORWARD ? 1 : -1;",
-      replace = "-1;" },
+      file = "src/interface.c",
+      find = '{"Ctrl+F", "/"}',
+      replace = '{"Ctrl+F"}' },
     { id = "question", keys = "?",
-      does = "Find backward",
+      does = "Open backward search",
       test = "test-pty",
-      find = "p->prompt == FIND_FORWARD ? 1 : -1;",
-      replace = "1;" },
+      find = [[return prompt_for(p, c == '?' ? FIND_BACKWARD : FIND_FORWARD,]],
+      replace = [[return prompt_for(p, FIND_FORWARD,]] },
     { id = "n", keys = "n",
       does = "Repeat the search",
       test = "test-pty",
@@ -448,70 +340,18 @@ return {
       slice = "VT03",
       find = [[p->message = "No previous search";]],
       replace = "p->message = NULL;" },
-    { id = "search-backspace", keys = "Backspace in a search",
-      does = "Remove the last character",
-      test = "search_backspace",
-      slice = "VT03",
-      find = "p->query_length--;",
-      replace = "p->query_length -= 0;" },
-    { id = "search-backspace-utf8", keys = "Backspace after a UTF-8 character",
-      does = "Remove the whole character from the query",
-      test = "search_backspace_utf8",
-      slice = "VT07",
-      find = [[do {
-            p->query_length--;
-        } while (p->query_length &&
-                 (p->query[p->query_length] & 0xc0) == 0x80);]],
-      replace = [[if ((unsigned char)p->query[p->query_length - 1] >= 0x80)
-            return;
-        p->query_length--;]] },
-    { id = "search-esc", keys = "Esc in a search",
-      does = "Close the prompt without searching",
-      test = "search_esc",
-      slice = "VT03",
-      find = [[if (key.type == TAM_KEY_ESC ||
-        (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
-         key.codepoint == 'c')) {
-        p->prompt = COMMAND;]],
-      replace = [[if (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
-         key.codepoint == 'c') {
-        p->prompt = COMMAND;]] },
-    { id = "search-ctrl-c", keys = "Ctrl-C in a search",
-      does = "Close the prompt without searching",
-      test = "search_ctrl_c",
-      slice = "VT03",
-      find = [[if (key.type == TAM_KEY_ESC ||
-        (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
-         key.codepoint == 'c')) {
-        p->prompt = COMMAND;]],
-      replace = [[if (key.type == TAM_KEY_ESC) {
-        p->prompt = COMMAND;]] },
     { id = "esc-highlight", keys = "Esc",
       does = "Clear the search color",
       test = "test-pty",
       find = "p->search.highlight = false;",
       replace = "p->search.highlight = true;" },
-    { id = "ctrl-c-highlight", keys = "Ctrl-C",
-      does = "Clear the search color",
-      slice = "VT05",
-      test = "ctrl_c_highlight",
-      find = "} else if (p->search.highlight) {",
-      replace = "} else if (p->search.highlight && !ctrl_c) {" },
-    { id = "ctrl-c-search", keys = "Ctrl-C",
-      does = "Stop a search that is running",
-      test = "test-pty",
-      find = [[} else if (p->job != IDLE) {
-            p->job = IDLE;]],
-      replace = [[} else if (p->job != IDLE && !ctrl_c) {
-            p->job = IDLE;]] },
     { id = "esc-search", keys = "Esc",
       does = "Stop a search that is running",
-      slice = "VT05",
       test = "esc_search",
       find = [[} else if (p->job != IDLE) {
             p->job = IDLE;]],
-      replace = [[} else if (p->job != IDLE && ctrl_c) {
-            p->job = IDLE;]] },
+      replace = [[} else if (p->job != IDLE) {
+            p->job = SEARCH;]] },
 
     -- Marks
     { id = "mark", keys = "m<a-z>, '<a-z>",
@@ -567,19 +407,11 @@ return {
     { id = "mark-esc", keys = "Esc after m or '",
       does = "Cancel, with no message",
       test = "mark_esc",
-      slice = "VT03",
-      find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
-        return 0;]],
-      replace = [[if (ctrl_c)
-        return 0;]] },
-    { id = "mark-ctrl-c", keys = "Ctrl-C after m or '",
-      does = "Cancel, with no message",
-      test = "mark_ctrl_c",
-      slice = "VT03",
-      find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
-        return 0;]],
-      replace = [[if (key.type == TAM_KEY_ESC)
-        return 0;]] },
+      find = [[    if (key.type == TAM_KEY_ESC)
+        return 0;
+
+    int idx = mark_index(c);]],
+      replace = [[    int idx = mark_index(c);]] },
 
     -- Several files
     { id = "next-file", keys = ":n",
@@ -623,9 +455,7 @@ return {
         }
         p->count = 0;]],
       replace = [[p->message = NULL; // such as an external link's "Press again"
-        }
-        if (ctrl_c)
-            p->count = 0;]] },
+        }]] },
     { id = "count-previous", keys = "N:p",
       does = "Go N files back",
       test = "count_previous",
@@ -672,19 +502,11 @@ return {
     { id = "colon-esc", keys = "Esc after :",
       does = "Cancel, with no message",
       test = "colon_esc",
-      slice = "VT04",
-      find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
-        return;]],
-      replace = [[if (ctrl_c)
-        return;]] },
-    { id = "colon-ctrl-c", keys = "Ctrl-C after :",
-      does = "Cancel, with no message",
-      test = "colon_ctrl_c",
-      slice = "VT04",
-      find = [[if (ctrl_c || key.type == TAM_KEY_ESC)
-        return;]],
-      replace = [[if (key.type == TAM_KEY_ESC)
-        return;]] },
+      find = [[    if (key.type == TAM_KEY_ESC)
+        return;
+
+    if (c == 'n')]],
+      replace = [[    if (c == 'n')]] },
 
     -- The view, following and leaving
     { id = "R", keys = "R",
@@ -702,20 +524,12 @@ return {
       test = "test-pty",
       find = "p->following = true;",
       replace = "p->following = false;" },
-    { id = "ctrl-c-follow", keys = "Ctrl-C",
-      does = "Stop following",
-      test = "test-pty",
-      find = [[if (p->following) {
-            p->following = false;]],
-      replace = [[if (p->following && !ctrl_c) {
-            p->following = false;]] },
     { id = "esc-follow", keys = "Esc",
       does = "Stop following",
-      slice = "VT05",
       test = "esc_follow",
       find = [[if (p->following) {
             p->following = false;]],
-      replace = [[if (p->following && ctrl_c) {
+      replace = [[if (p->following && false) {
             p->following = false;]] },
     { id = "ctrl-p", keys = "Ctrl-P",
       does = "Pause, and restore the shell's terminal settings",
@@ -723,22 +537,25 @@ return {
       find = [[key.codepoint == 'p') {
         suspended = 1;]],
       replace = "key.codepoint == 'p') {" },
-    { id = "ctrl-z", keys = "Ctrl-Z",
-      does = "Nothing",
-      test = "test-pty",
-      find = [[key.codepoint == 'z')
-        return 0;]],
-      replace = [[key.codepoint == 'z')
-        suspended = 1;]] },
     { id = "quit", keys = "q",
       does = "Quit and leave the page on the screen",
       test = "test-pty",
-      find = [[    if (c == 'q') {
-        p->quit = true;
-        return 0;]],
-      replace = [[    if (c == 'q') {
-        p->quit = false;
-        return 0;]] },
+      find = [[key.codepoint == 'q')) {
+        p->quit = true;]],
+      replace = [[key.codepoint == 'q')) {
+        p->quit = false;]] },
+    { id = "copy", keys = "Ctrl+C",
+      does = "Copy the current document line",
+      test = "copy",
+      find = [[if (!strcmp(id, "copy"))
+            return copy_line(p);]],
+      replace = [[if (!strcmp(id, "copy"))
+            return 0;]] },
+    { id = "open-file", keys = "Ctrl+O",
+      does = "Open a file through tam-open",
+      test = "open_file",
+      find = [[return prompt_for(p, OPEN_FILE, "Open file", "Open");]],
+      replace = [[return 0;]] },
 
     -- Options
     { id = "opt-end", keys = "--",

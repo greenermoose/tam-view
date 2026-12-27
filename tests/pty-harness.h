@@ -98,6 +98,8 @@ struct screen {
     int osc8_close_count;
     int scrolls; // line feeds at the bottom row that moved the screen up
     bool private_mode; // a CSI ? sequence is being read
+    bool mouse_on, paste_on, cursor_hidden;
+    int osc52_count;
     int sync_begin, sync_end; // DEC 2026 synchronized output brackets
 };
 
@@ -130,11 +132,13 @@ static inline void byte(struct screen *s, unsigned char c)
     } else if (s->escape == 4) {
         CHECK(c == '\\');
         s->osc_buf[s->osc_len] = '\0';
-        CHECK(strncmp(s->osc_buf, "8;;", 3) == 0);
-        if (s->osc_buf[3] != '\0') {
+        if (!strncmp(s->osc_buf, "52;c;", 5)) {
+            s->osc52_count++;
+        } else if (!strncmp(s->osc_buf, "8;;", 3) && s->osc_buf[3] != '\0') {
             s->osc8_on = true;
             s->osc8_open_count++;
         } else {
+            CHECK(!strcmp(s->osc_buf, "8;;"));
             s->osc8_on = false;
             s->osc8_close_count++;
         }
@@ -149,15 +153,21 @@ static inline void byte(struct screen *s, unsigned char c)
             return;
         }
         if (s->private_mode) {
-            // Synchronized output is the only private mode the viewer
-            // sets, and it must never nest.
-            CHECK(s->number == 2026 && (c == 'h' || c == 'l'));
-            CHECK(c == 'h' ? s->sync_begin == s->sync_end
-                           : s->sync_begin == s->sync_end + 1);
-            if (c == 'h')
-                s->sync_begin++;
-            else
-                s->sync_end++;
+            CHECK(c == 'h' || c == 'l');
+            if (s->number == 2026) {
+                CHECK(c == 'h' ? s->sync_begin == s->sync_end
+                              : s->sync_begin == s->sync_end + 1);
+                if (c == 'h') s->sync_begin++;
+                else s->sync_end++;
+            } else if (s->number == 1006) {
+                s->mouse_on = c == 'h';
+            } else if (s->number == 2004) {
+                s->paste_on = c == 'h';
+            } else if (s->number == 25) {
+                s->cursor_hidden = c == 'l';
+            } else {
+                CHECK(s->number == 1000 || s->number == 1002);
+            }
             s->private_mode = false;
             s->escape = 0;
             return;
@@ -177,6 +187,14 @@ static inline void byte(struct screen *s, unsigned char c)
             s->sgr_nparams = 0;
             return;
         }
+        if (c == 'H') {
+            CHECK(s->sgr_nparams == 1);
+            s->row = s->sgr_params[0] > 0 ? s->sgr_params[0] - 1 : 0;
+            s->col = s->number > 0 ? s->number - 1 : 0;
+            CHECK(s->row < s->rows && s->col < s->cols);
+            s->escape = 0;
+            return;
+        }
         CHECK(s->sgr_nparams == 0);
         int n = s->number ? s->number : 1;
         if (c == 'A') {
@@ -188,8 +206,8 @@ static inline void byte(struct screen *s, unsigned char c)
             if (s->row >= s->rows)
                 s->row = s->rows - 1;
         } else {
-            // These are the only non-SGR controls the viewer may write. In
-            // particular, clearing or switching the screen fails the test.
+            // Erasing past the cursor is allowed. Clearing or switching the
+            // screen still fails the test.
             CHECK(c == 'K' && !s->number);
             memset(s->cell[s->row] + s->col, ' ', (size_t)(s->cols - s->col));
             memset(s->styled[s->row] + s->col, 0, (size_t)(s->cols - s->col));
@@ -262,7 +280,11 @@ static inline void started(struct terminal *t, const char *viewer)
 
 static inline bool contains(struct terminal *t, int row, const char *expected)
 {
-    return !strncmp(t->screen.cell[row], expected, strlen(expected));
+    const char *text = t->screen.cell[row];
+    size_t len = strlen(expected);
+    return !strncmp(text, expected, len) ||
+           (row == t->screen.rows - 1 && text[0] == ' ' &&
+            !strncmp(text + 1, expected, len));
 }
 
 static inline void expect(struct terminal *t, int row, const char *expected)
@@ -283,6 +305,9 @@ static inline void expect(struct terminal *t, int row, const char *expected)
     do {                                                                       \
         for (int i_ = 0; i_ < 3000 && !strstr((t)->screen.cell[5], text); i_++) \
             drain((t), 1);                                                     \
+        if (!strstr((t)->screen.cell[5], text))                                 \
+            fprintf(stderr, "footer wanted [%s], got [%s]\n",                   \
+                    text, (t)->screen.cell[5]);                                 \
         CHECK(strstr((t)->screen.cell[5], text) != NULL);                      \
     } while (0)
 

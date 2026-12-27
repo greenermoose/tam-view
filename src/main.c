@@ -1,11 +1,12 @@
 #include "view.h"
+#include "interface.h"
 
 #include <tam_uni.h>
 #include <tam.h>
-/* Built and tested against libtam 0.20.7 (libtam work/W36). */
-#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 20 || \
-    (TAM_VERSION_MINOR == 20 && TAM_VERSION_PATCH < 7))
-#error "tam-view needs libtam 0.20.7 or later"
+/* The shared interface requires libtam 0.47.1. */
+#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 47 || \
+    (TAM_VERSION_MINOR == 47 && TAM_VERSION_PATCH < 1))
+#error "tam-view needs libtam 0.47.1 or later"
 #endif
 
 #include <errno.h>
@@ -20,7 +21,7 @@ static void usage(FILE *out)
     fputs("Usage: tam-view [-r|--raw] [-R|--render] [-E|--quit-at-eof] [--overlap N] [--no-watch] [--ascii] [--color[=WHEN]|--no-color] [--hyperlinks[=WHEN]|--no-hyperlinks] [--] [FILE|- ...]\n"
           "View files or piped input. Markup renders by default; the final page stays visible.\n"
           "Use --overlap N or --overlap=N to repeat N displayed rows when paging (default 2).\n"
-          "Press g for keybindings guide, or q to quit.\n", out);
+          "Press g for keybindings guide, or q to quit. Use --binds to list active keys.\n", out);
 }
 
 static int copy(int fd)
@@ -123,6 +124,9 @@ int main(int argc, char **argv)
             free(inputs);
             usage(stdout);
             return 0;
+        } else if (options && !strcmp(arg, "--binds")) {
+            free(inputs);
+            return view_print_binds(stdout) < 0 ? diagnostic("bindings") : 0;
         } else if (options && !strcmp(arg, "--version")) {
             free(inputs);
             puts("tam-view " VIEW_VERSION);

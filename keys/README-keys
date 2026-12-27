@@ -1,0 +1,5 @@
+KEYS
+
+keybindings.md records the pager's key bindings and the migration to
+the shared Tamlinux interface. tam-view --binds prints the effective
+bindings after loading the user's shared action files.

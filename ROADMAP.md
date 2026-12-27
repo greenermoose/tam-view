@@ -3,7 +3,7 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.21` (branch `dev`)
+- **Current version:** `0.4.22` (branch `dev`)
 - **Progress:** PH01 to PH06 done
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
@@ -71,6 +71,13 @@ viewer, written in C17 on top of `libtam`.
 | **0.4.19** | VT05: moving and stopping | Done (2026-12-26) |
 | **0.4.20** | VT06: options | Done (2026-12-26) |
 | **0.4.21** | VT07: [independent test review](reviews/R2-key-and-option-tests.md) | Done (2026-12-27) |
+
+## Shared terminal interface
+
+0.4.22 uses the shared status line, help, commands, prompts, and mouse
+controls from libtam 0.47.1. Open File returns to the same page after
+`tam-open` exits. The [key migration](keys/keybindings.md) records the
+changed shortcuts. Automated checks passed. The terminal trial is pending.
 
 ## How a milestone is done
 

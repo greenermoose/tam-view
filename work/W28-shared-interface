@@ -1,0 +1,32 @@
+W28 SHARED TERMINAL INTERFACE
+
+Date: 2026-12-27
+AI harness: Codex CLI 0.180.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Do the next open work slice of tamlinux 0.9. Coordinate with
+  the other agents."
+  Fred: "Keep in-view links. Use tam-open for the new Open File action."
+  Fred: "Implement the plan."
+
+DONE
+
+  - Shared libtam status, help, commands, prompts, and mouse controls.
+  - Ctrl+O hands the terminal to tam-open. In-view document links keep
+    their heading targets and Back. keys/keybindings.md records the
+    migration.
+  - make test, make sanitize, make prove (116 breaks), and the Tamlinux
+    key checker passed. A real tam-open 0.3.1 launched a nested viewer
+    and returned to the same focused link.
+
+FAILED
+
+  - A headless tam-last run displayed the viewer. It did not establish
+    native keyboard or mouse input.
+
+HANDOFF
+
+  - The terminal trial is pending. WHATNOW describes the remaining
+    checks.

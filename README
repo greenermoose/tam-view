@@ -17,21 +17,21 @@ always moves by at least one row when more content is available.
 
 Interactive named files are watched by default. Appends keep the last
 line visible when it was already on screen. Scroll up to read earlier
-lines, then use G or End to return to the last page. Edits refresh the
+lines, then use End to return to the last page. Edits refresh the
 view and keep the same text in view where possible. Use --no-watch to
 read a static snapshot taken when each file is first opened. Watch
 mode leaves piped input and redirected output behavior as before.
 
-Follows the tam-idol 1.8.1 standard.
+Follows the Tamlinux keybinding standard. See keys/keybindings.md.
 
 
 BUILD AND TRY
 
-  Needs a C17 compiler, Make, and libtam 0.20.7 or later, whose
+  Needs a C17 compiler, Make, and libtam 0.47.1 or later, whose
   libtam-render archive holds the document source, layout and
   Markdown/HTML/Mermaid renderers. LIBTAM_PREFIX defaults to
-  $HOME/.local. The binary links libc and the static libtam-render and
-  libtam archives. make prove breaks a copy of the viewer once for each
+  $HOME/.local. The binary links libc and the static libtam-render, libtam-tui,
+  libtam-actions, libtam-keymap, and libtam archives. make prove breaks a copy of the viewer once for each
   key and option in tests/keys.lua and checks that a test notices.
 
     make
@@ -63,21 +63,24 @@ KEYS
   Tab, Shift-Tab       Jump to next / previous link in document
   Shift-Left, -Right   Scroll horizontally
   S                    Toggle chop long lines
-  Home, <, 1g          Start of file
-  G, End               Show the last page
-  Ng                   Go to file line N, for example 42g
+  Home, <              Start of file
+  End                  Show the last page
+  Go to Line           Choose in Commands and enter a line number
   m<a-z>, '<a-z>, ''   Set mark, go to mark, or return to previous position
-  /regex, ?regex       Find POSIX regex forward or backward
+  Ctrl+F, /, ?         Find a POSIX regex forward or backward
   n, N                 Repeat the search or reverse its direction
   :n, :p, :x, :f       Next, previous, first, or current file in list
   R                    Toggle rendered / raw view
   C                    Toggle color and search highlighting
-  F                    Follow growing watched file or pipe (Ctrl-C stops)
-  Esc, Ctrl-C          Cancel a search/follow, or clear search highlight
+  F                    Follow growing watched file or pipe (Esc stops)
+  Esc                  Cancel an overlay, search or follow
+  Ctrl+C               Copy the current line on terminals with a clipboard
+  Ctrl+E               Search the Commands menu
+  Ctrl+O               Open a file through tam-open
   Ctrl-P               Pause (suspend) and restore the shell's tty settings
   Ctrl-Z               Undo: nothing to undo in a viewer, so it does nothing
-  g, h                 Toggle the keybindings guide
-  q                    Quit and keep the visible text
+  g, Ctrl+G, h         Open the guide (Ctrl+G also works in prompts)
+  q, Ctrl+Q            Quit while reading and keep the visible text
 
   Searches are case-sensitive. Enter submits a query and Backspace
   removes a character. Redirected output is a byte-for-byte copy
@@ -92,7 +95,10 @@ KEYS
   text and raw views scroll directly with Up/Down.
   The viewer uses the primary screen on the Linux console and
   ANSI terminals such as tam-last. Scrollback, where available, is
-  maintained by the terminal.
+  maintained by the terminal. In a full-screen pager, use the wheel to
+  scroll, click a row to focus it, and click the focused link to follow.
+  Right-click for the row menu. Closing a file opened with Ctrl+O
+  returns to the current page. Run tam-view --binds to see active keys.
 
 
 WHERE THINGS ARE

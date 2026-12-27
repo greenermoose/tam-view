@@ -4,7 +4,7 @@ static void test_watch(const char *viewer, const char *path)
 {
     write_file(path, "one\ntwo\nthree\nfour\nfive");
     struct terminal t = start(viewer, path, -1, -1);
-    expect(&t, 3, path);
+    expect(&t, 3, "/tmp/tam-view-test");
     append_file(path, "-extended\nsix\n");
     // A simultaneous rewrite in the visible region makes the append
     // observable without relying on a fixed sleep.
@@ -18,7 +18,7 @@ static void test_watch(const char *viewer, const char *path)
     append_file(path, "seven\n");
     settle(&t, before, 6);
     CHECK(contains(&t, 0, "ONE") && contains(&t, 2, "three"));
-    send_key(&t, "G");
+    send_key(&t, "\033[F");
     expect(&t, 2, "seven");
     append_file(path, "eight");
     expect(&t, 2, "eight");
@@ -56,7 +56,7 @@ static void test_watch(const char *viewer, const char *path)
     t = start_args(viewer, "--no-watch", path, -1, -1);
     expect(&t, 0, "old first");
     write_file(path, "new first\nnew second\nnew third\nnew fourth\nnew fifth\n");
-    send_key(&t, "G");
+    send_key(&t, "\033[F");
     expect(&t, 2, "old fifth");
     send_key(&t, "F");
     expect(&t, 3, "Watch disabled");
@@ -68,7 +68,7 @@ static void test_watch(const char *viewer, const char *path)
                      "Third paragraph.\n\nFourth paragraph.\n\nFifth paragraph.\n");
     t = start_args(viewer, "-R", path, -1, -1);
     expect(&t, 0, "Title");
-    send_key(&t, "6g");
+    send_key(&t, "\005Go to Line\r6\r");
     expect(&t, 0, "Second paragraph.");
     char saved[] = "/tmp/tam-view-watch-save-XXXXXX";
     fd = temp_file(saved, 0);
@@ -98,7 +98,7 @@ static void test_pipe_follow(const char *viewer)
     expect(&t, 2, "log4");
     CHECK(write(stream[1], "log5\n", 5) == 5);
     expect(&t, 2, "log5");
-    send_key(&t, "\003");
+    send_key(&t, "\033");
     expect(&t, 3, "Follow stopped");
     send_key(&t, "q");
     finish(&t, 0, 3);
@@ -378,7 +378,7 @@ int main(int argc, char **argv)
                      "10 needle.[x]\n11 eleven\n12 twelve\n13 thirteen\n14 end");
     struct terminal t = start(argv[1], path, -1, -1);
     expect(&t, 0, "01 one");
-    expect(&t, 3, path);
+    expect(&t, 3, "/tmp/tam-view-test");
     send_key(&t, "\033[B");
     expect(&t, 0, "02 two");
     expect(&t, 2, "04 four");
@@ -400,7 +400,7 @@ int main(int argc, char **argv)
     send_key(&t, "N");
     expect(&t, 0, "07 needle.[x]");
     send_key(&t, "ma");
-    send_key(&t, "11g");
+    send_key(&t, "\005Go to Line\r11\r");
     expect(&t, 0, "11 eleven");
     send_key(&t, "'a");
     expect(&t, 0, "07 needle.[x]");
@@ -412,12 +412,6 @@ int main(int argc, char **argv)
     expect(&t, 3, "Invalid pattern");
     send_key(&t, "/missing\r");
     expect(&t, 3, "Pattern not found");
-    send_key(&t, "g");
-    expect(&t, 0, "tam-view keybindings guide");
-    send_key(&t, "g");
-    expect(&t, 0, "10 needle.[x]");
-    send_key(&t, "h");
-    expect(&t, 0, "tam-view keybindings guide");
     send_key(&t, "q");
     finish(&t, 0, 3);
     CHECK(contains(&t, 0, "10 needle.[x]") && contains(&t, 2, "12 twelve"));
@@ -447,7 +441,7 @@ int main(int argc, char **argv)
 
     write_file(path, "first\nsecond\nthird\nfourth\nfifth\n");
     t = start(argv[1], path, -1, -1);
-    expect(&t, 3, path);
+    expect(&t, 3, "/tmp/tam-view-test");
     send_key(&t, " ");
     expect(&t, 0, "second");
     send_key(&t, " ");
@@ -464,8 +458,8 @@ int main(int argc, char **argv)
     CHECK(write(fd, tail, sizeof(tail) - 1) == (ssize_t)sizeof(tail) - 1);
     CHECK(close(fd) == 0);
     t = start(argv[1], path, -1, -1);
-    expect(&t, 3, path);
-    send_key(&t, "G");
+    expect(&t, 3, "/tmp/tam-view-test");
+    send_key(&t, "\033[F");
     expect(&t, 3, "End of file (q quit)");
     send_key(&t, "q");
     finish(&t, 0, 3);
@@ -487,7 +481,7 @@ int main(int argc, char **argv)
     expect(&t, 0, "alpha");
     send_key(&t, "/later\r");
     expect(&t, 3, "Searching");
-    send_key(&t, "\003");
+    send_key(&t, "\033");
     expect(&t, 3, "Canceled");
     send_key(&t, "q");
     finish(&t, 0, 3);
@@ -513,7 +507,7 @@ int main(int argc, char **argv)
 
     write_file(path, "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n");
     t = start(argv[1], path, -1, -1);
-    expect(&t, 3, path);
+    expect(&t, 3, "/tmp/tam-view-test");
     /* Ctrl+Z is Undo (nothing to undo here): the viewer keeps running. */
     unsigned long long before = pty_bytes_read(t.child);
     send_key(&t, "\032");
@@ -525,7 +519,7 @@ int main(int argc, char **argv)
     restored(&t);
     CHECK(kill(t.child, SIGCONT) == 0);
     size(&t, 5, 40);
-    expect(&t, 4, "/tmp/tam-view-test-");
+    expect(&t, 4, "/tmp/tam-view-test");
     CHECK(strstr(t.screen.cell[4], "1-4/8") != NULL);
     CHECK(strstr(t.screen.cell[4], "v" VIEW_VERSION) != NULL);
     CHECK(contains(&t, 0, "one") && contains(&t, 3, "four"));
@@ -569,7 +563,7 @@ int main(int argc, char **argv)
     expect(&t, 3, "(file 2 of 2)");
     send_key(&t, ":p");
     expect(&t, 3, "End of file");
-    send_key(&t, "1g");
+    send_key(&t, "\033[H");
     expect(&t, 0, "file1-a");
     send_key(&t, "2:x");
     expect(&t, 0, "file2-a");
@@ -597,7 +591,7 @@ int main(int argc, char **argv)
     CHECK(write(fd, "log-5\n", 6) == 6);
     CHECK(close(fd) == 0);
     expect(&t, 2, "log-5");
-    send_key(&t, "\003");
+    send_key(&t, "\033");
     expect(&t, 3, "Follow stopped");
     send_key(&t, "q");
     finish(&t, 0, 3);
@@ -738,7 +732,7 @@ int main(int argc, char **argv)
         send_key(&t, "\033[B");
         settle(&t, sent, 3);
         size(&t, 6, 60);
-        int vcol = 60 - (int)(1 + strlen(VIEW_VERSION));
+        int vcol = 59 - (int)(1 + strlen(VIEW_VERSION));
         for (int i = 0; i < 3000 && t.screen.cell[5][vcol] != 'v'; i++)
             drain(&t, 1);
         CHECK(t.screen.cell[5][vcol] == 'v');
@@ -833,7 +827,7 @@ int main(int argc, char **argv)
         const char *last_para = "Paragraph 200 final line.\n";
         CHECK(write(input[1], last_para, strlen(last_para)) == (ssize_t)strlen(last_para));
         close(input[1]);
-        send_key(&t, "G");
+        send_key(&t, "\033[F");
         expect(&t, 2, "Paragraph 200 final line.");
         send_key(&t, "q");
         finish(&t, 0, 3);

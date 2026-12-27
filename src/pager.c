@@ -1,7 +1,9 @@
 #include "view.h"
+#include "interface.h"
 
 #include <tam_key.h>
 #include <tam_pager.h>
+#include <tam_proc.h>
 #include <tam_tty.h>
 #include <tam_uni.h>
 
@@ -32,16 +34,18 @@
 #endif
 #define ANCHOR_BYTES 256
 #define ANCHOR_WINDOW (1024 * 1024)
+#define WHEEL_MARGIN 3
 
 enum job { IDLE, ADVANCE, PAGE_FORWARD, GO_LINE, GO_END, SEARCH };
 enum prompt {
     COMMAND,
     FIND_FORWARD,
     FIND_BACKWARD,
+    OPEN_FILE,
+    GO_TO_LINE,
     MARK_SET,
     MARK_GOTO,
-    COLON,
-    HELP
+    COLON
 };
 
 struct frame {
@@ -50,7 +54,6 @@ struct frame {
     size_t stride;
     int count;
     bool valid;
-    bool document;
     bool at_eof;
     bool compact;
 };
@@ -137,7 +140,15 @@ struct pager {
     size_t cli_file_count;
     size_t file_index;
     tam_tty_t tty;
-    tam_key_parser_t keys;
+    tam_tui_t *ui;
+    tam_tui_actions_t *actions;
+    unsigned char input[TAM_KEY_BUF_SIZE];
+    size_t input_used, input_length;
+    tam_tui_list_t mouse_rows;
+    char status_left[SEARCH_SIZE + 80];
+    bool status_version;
+    bool draw_overlay;
+    bool overlay_shown;
     struct frame current;
     struct frame next;
     struct tam_position top;
@@ -145,7 +156,6 @@ struct pager {
     struct tam_position cursor;
     struct tam_position page_target;
     ssize_t focused_link;
-    int help_offset;
     struct nav_entry *history;
     size_t history_count;
     size_t history_cap;
@@ -163,8 +173,6 @@ struct pager {
     uint64_t remaining;
     struct search search;
     struct mark marks[MARK_COUNT];
-    char query[SEARCH_SIZE + 1];
-    size_t query_length;
     const char *label;
     const char *message;
     char message_buf[SEARCH_SIZE + 80];
@@ -227,9 +235,8 @@ static int signal_pipe(int fd[2])
     return 0;
 }
 
-static int output(struct pager *p, const char *text)
+static int write_frame(struct pager *p, const char *text, size_t length)
 {
-    size_t length = strlen(text);
     if (!p->batching)
         return tam_tty_write(&p->tty, text, length);
     if (length > p->frame_capacity - p->frame_length) {
@@ -250,6 +257,17 @@ static int output(struct pager *p, const char *text)
     memcpy(p->frame + p->frame_length, text, length);
     p->frame_length += length;
     return 0;
+}
+
+static int output(struct pager *p, const char *text)
+{
+    return write_frame(p, text, strlen(text));
+}
+
+static int ui_output(void *ctx, const char *text, size_t length)
+{
+    struct pager *p = ctx;
+    return p->draw_overlay ? write_frame(p, text, length) : 0;
 }
 
 static int cursor_move(struct pager *p, int n, char direction)
@@ -349,6 +367,9 @@ static int size_view(struct pager *p)
     int height = rows > 1 ? rows - 1 : 1;
     p->height = height < MAX_ROWS ? height : MAX_ROWS;
     p->width = cols < MAX_COLUMNS ? cols : MAX_COLUMNS;
+    if (p->ui && tam_tui_resize(p->ui, p->height + (rows > 1),
+                                p->width) < 0)
+        return -1;
     size_t stride = tam_render_row_styled_capacity(p->width);
     char *text = realloc(p->next.text, (size_t)p->height * stride);
     if (!text)
@@ -602,54 +623,13 @@ static void restore_link_on_attn(struct pager *p, ssize_t previous_link)
     }
 }
 
-static const char *const HELP_LINES[] = {
-    "tam-view keybindings guide (press g, h, or Esc to close)",
-    "",
-    "  Down / j               Next line (or attention line / link in Markup)",
-    "  Up / k                 Previous line (or attention line / link in Markup)",
-    "  Space / Page Down      Next page",
-    "  b / Page Up            Previous page",
-    "  d / u                  Half page down / up",
-    "  Right / Enter / o      Follow highlighted link (Right scrolls if no link)",
-    "  Left / Backspace       Return in link history (Left scrolls if shifted)",
-    "  Tab / Shift-Tab        Jump to next / previous link in document",
-    "  Shift-Left / -Right    Scroll horizontally",
-    "  S                      Toggle chop long lines",
-    "  Home / < / 1g          Start of file",
-    "  G / End                End of file",
-    "  Ng                     Go to file line N (e.g. 42g)",
-    "  m<a-z> / '<a-z> / ''   Set mark / go to mark / previous position",
-    "  /regex / ?regex        Find POSIX regex forward / backward",
-    "  n / N / Esc            Repeat / reverse / clear highlight",
-    "  :n / :p / :x / :f      Next / prev / first / current file",
-    "  R / C                  Toggle rendered view / color",
-    "  F                      Follow watched file or pipe (Ctrl-C stops)",
-    "  g / h                  Toggle this keybindings guide",
-    "  q                      Quit and keep the page"
-};
-#define HELP_LINE_COUNT (sizeof(HELP_LINES) / sizeof(HELP_LINES[0]))
 
 static int build_page(struct pager *p, struct tam_position *end)
 {
     struct frame *f = &p->next;
     f->count = 0;
-    f->document = p->prompt != HELP;
     f->valid = true;
     *end = p->top;
-    if (!f->document) {
-        int max_off = (int)HELP_LINE_COUNT > p->height
-                      ? (int)HELP_LINE_COUNT - p->height : 0;
-        if (p->help_offset < 0)
-            p->help_offset = 0;
-        if (p->help_offset > max_off)
-            p->help_offset = max_off;
-        for (size_t i = (size_t)p->help_offset;
-             i < HELP_LINE_COUNT && f->count < p->height; i++, f->count++) {
-            tam_render_label(f->text + f->count * f->stride, f->stride,
-                       p->width, HELP_LINES[i]);
-        }
-        return TAM_RENDER_ROW;
-    }
 
     struct file_entry *cur = &p->files[p->file_index];
     const struct tam_render_styles *doc_st =
@@ -708,28 +688,23 @@ done:
     return rc;
 }
 
-static void status(struct pager *p, int page_state, char *out, size_t cap)
+static void status(struct pager *p, int page_state)
 {
     const char *message = p->message;
     char text[SEARCH_SIZE + 80];
-    if (p->prompt == HELP) {
-        message = "Keybindings guide (g to close, q to quit)";
-    } else if (p->prompt == MARK_SET) {
+    p->status_version = false;
+    if (p->prompt == MARK_SET) {
         message = "mark: ";
     } else if (p->prompt == MARK_GOTO) {
         message = "goto mark: ";
     } else if (p->prompt == COLON) {
         message = ":";
-    } else if (p->prompt == FIND_FORWARD || p->prompt == FIND_BACKWARD) {
-        snprintf(text, sizeof(text), "%c%s",
-                 p->prompt == FIND_FORWARD ? '/' : '?', p->query);
-        message = text;
     } else if (p->job == SEARCH) {
-        message = "Searching... (Ctrl-C cancels)";
+        message = "Searching... (Esc cancels)";
     } else if (!message && p->files[p->file_index].watch_unavailable) {
         message = "File unavailable (waiting for it to return)";
     } else if (!message && p->following) {
-        message = "Waiting for data... (Ctrl-C to stop, q to quit)";
+        message = "Waiting for data... (Esc to stop, q to quit)";
     } else if (!message && (page_state == TAM_RENDER_WAIT || p->job != IDLE)) {
         message = "Waiting for input... (q quits)";
     } else if (!message && p->count) {
@@ -786,23 +761,84 @@ static void status(struct pager *p, int page_state, char *out, size_t cap)
             .bot_line = bot_line,
             .total_lines = total_lines,
             .total_known = total_known,
-            .link_hint = hint,
-            .version = VIEW_VERSION
+            .link_hint = hint
         };
-        tam_pager_format_footer(out, cap, p->width, &footer);
+        tam_pager_format_footer(p->status_left, sizeof(p->status_left),
+                                p->width > 12 ? p->width - 11 : p->width,
+                                &footer);
+        p->status_version = true;
         return;
     }
-    if (p->prompt == FIND_FORWARD || p->prompt == FIND_BACKWARD) {
-        // Keep the editing cursor visible on narrow terminals.
-        int width = p->width > 1 ? p->width - 1 : 1;
-        size_t len = strlen(message);
-        const char *tail = message + (len > (size_t)width ? len - (size_t)width : 0);
-        while ((*tail & 0xc0) == 0x80)
-            tail++;
-        tam_render_label(out, cap, width, tail);
-    } else {
-        tam_render_label(out, cap, p->width, message);
+    snprintf(p->status_left, sizeof(p->status_left), "%s", message);
+}
+
+static size_t mouse_row_count(void *ctx)
+{
+    struct pager *p = ctx;
+    return (size_t)p->height + 2 * WHEEL_MARGIN;
+}
+
+static void mouse_row(void *ctx, size_t index, tam_tui_row_t *row)
+{
+    (void)ctx;
+    (void)index;
+    (void)row;
+}
+
+static tam_tui_status_t status_line(struct pager *p)
+{
+    const char *hints = NULL;
+    if (p->status_version) {
+        // Keep the document range and version before optional commands.
+        int left = tam_uni_str_width(p->status_left, strlen(p->status_left));
+        if (p->width - left >= 19)
+            hints = tam_tui_hints(p->ui);
     }
+    return (tam_tui_status_t){
+        .left = p->status_left,
+        .hints = hints,
+        .version = p->status_version ? VIEW_VERSION : NULL,
+    };
+}
+
+/* The streaming pager owns the primary-screen rows. The shared interface
+ * registers hit targets in the same coordinates and overlays its modals. */
+static int draw_ui(struct pager *p, bool overlay)
+{
+    tam_tui_modal_t modal = tam_tui_modal(p->ui);
+    if (overlay && tam_tty_cursor_visible(&p->tty,
+            modal == TAM_TUI_MODAL_PROMPT || modal == TAM_TUI_MODAL_MENU) < 0)
+        return -1;
+    p->draw_overlay = overlay;
+    tam_tui_frame_begin(p->ui);
+    if (p->tty.mouse_on) {
+        tam_tui_rect_t body = {0, 0, p->height, p->width};
+        const tam_tui_list_model_t model = {mouse_row_count, mouse_row, p, NULL, 0};
+        p->mouse_rows.top = WHEEL_MARGIN;
+        p->mouse_rows.current = WHEEL_MARGIN;
+        for (int row = 0; row < p->next.count; row++) {
+            if (tam_position_equal(p->next.rows[row], p->attn)) {
+                p->mouse_rows.current += (size_t)row;
+                break;
+            }
+        }
+        tam_tui_list_draw(p->ui, body, &p->mouse_rows, &model,
+                          has_attention_line(p) && p->focused_link >= 0);
+    }
+    const tam_tui_status_t line = status_line(p);
+    tam_tui_status(p->ui, &line);
+    int rc = tam_tui_frame_end(p->ui);
+    p->draw_overlay = false;
+    return rc;
+}
+
+static int restore_overlay_cursor(struct pager *p)
+{
+    char position[48];
+    if (tam_tty_cursor_visible(&p->tty, true) < 0)
+        return -1;
+    snprintf(position, sizeof(position), "\033[%d;1H", p->tty.rows);
+    return output(p, position);
 }
 
 static void capture_viewport(struct pager *p)
@@ -844,17 +880,28 @@ static void capture_viewport(struct pager *p)
 
 static int paint_frame(struct pager *p)
 {
+    if (tam_tui_modal(p->ui) != TAM_TUI_MODAL_NONE && p->current.valid) {
+        p->overlay_shown = true;
+        p->dirty = false;
+        return draw_ui(p, true);
+    }
+    if (p->overlay_shown) {
+        p->overlay_shown = false;
+        p->redraw = true;
+        if (restore_overlay_cursor(p) < 0)
+            return -1;
+    }
     struct tam_position end;
     int state = build_page(p, &end);
     if (state == TAM_RENDER_ERROR)
         return -1;
     bool at_last_file = p->file_index >= p->cli_file_count ||
                         p->file_index + 1 >= p->cli_file_count;
-    bool eof_doc = state == TAM_RENDER_EOF && p->next.document;
+    bool eof_doc = state == TAM_RENDER_EOF;
     bool final = p->opts.quit_at_eof && eof_doc && !p->following &&
                  !p->hold_eof && at_last_file;
     struct file_entry *file = &p->files[p->file_index];
-    if (p->next.document && !tam_position_equal(file->page_top, p->top))
+    if (!tam_position_equal(file->page_top, p->top))
         file->page_top_valid = false;
     if (eof_doc && !p->keep_top && !file->page_top_valid &&
         p->next.count < p->height && (p->top.byte || p->top.tab_left)) {
@@ -870,7 +917,7 @@ static int paint_frame(struct pager *p)
             return -1;
     }
 
-    if (has_attention_line(p) && p->next.document && p->next.count > 0) {
+    if (has_attention_line(p) && p->next.count > 0) {
         bool in_view = false;
         for (int i = 0; i < p->next.count; i++) {
             if (tam_position_equal(p->next.rows[i], p->attn)) {
@@ -891,9 +938,9 @@ static int paint_frame(struct pager *p)
 
     struct frame *old = &p->current;
     struct frame *f = &p->next;
-    bool empty_wait = f->document && f->count == 0 && state == TAM_RENDER_WAIT &&
+    bool empty_wait = f->count == 0 && state == TAM_RENDER_WAIT &&
                       !old->valid && p->prompt == COMMAND && !p->message &&
-                      !p->following;
+                      !p->following && tam_tui_modal(p->ui) == TAM_TUI_MODAL_NONE;
     if (empty_wait) {
         p->dirty = false;
         p->scroll = false;
@@ -904,15 +951,17 @@ static int paint_frame(struct pager *p)
     }
 
     int body_rows = p->tty.rows - 1;
-    bool compact = f->document && f->count == 0 && (!old->valid || old->compact);
+    bool compact = f->count == 0 && (!old->valid || old->compact);
     bool single_row = !compact && body_rows == 0 && f->count > 0;
+    if (tam_tty_mouse(&p->tty, !compact && !final && !p->opts.linux_vt &&
+                      !tam_tui_too_small(p->ui)) < 0)
+        return -1;
     if (compact) {
         if ((!final || old->valid) && output(p, "\r\033[K") < 0)
             return -1;
     } else {
         int first = 0;
         bool scrolling = !p->redraw && old->valid && !old->compact &&
-                         old->document && f->document &&
                          body_rows > 0 && old->count == body_rows && f->count > 0 &&
                          (tam_position_equal(f->rows[0], old->rows[0]) ||
                           (p->scroll && tam_position_compare(f->rows[0], old->rows[0]) > 0));
@@ -947,24 +996,31 @@ static int paint_frame(struct pager *p)
     }
 
     if (!single_row && !final && !p->quit) {
-        char line[SEARCH_SIZE + 80];
+        char line[MAX_COLUMNS * 4 + 1];
         const char *message = p->message;
         if (eof_doc && !p->following && !message && !has_attention_line(p) &&
             !p->files[p->file_index].watch_unavailable)
             p->message = at_last_file ? "End of file (q quit)"
                                       : "End of file (:n next, q quit)";
-        status(p, state, line, sizeof(line));
+        status(p, state);
         p->message = message;
-        if (output(p, line) < 0)
+        const tam_tui_status_t bar = status_line(p);
+        if (!p->status_version) {
+            tam_render_label(line, sizeof(line), p->width, p->status_left);
+        } else if (!tam_tui_status_format(line, sizeof(line), p->width, &bar,
+                      p->opts.ascii ? TAM_TUI_CHARS_ASCII : TAM_TUI_CHARS_AUTO)) {
+            line[0] = '\0';
+        }
+        if (output(p, line) < 0 ||
+            (tam_tui_modal(p->ui) == TAM_TUI_MODAL_NONE && draw_ui(p, false) < 0))
             return -1;
     }
     memcpy(old->rows, f->rows, (size_t)f->count * sizeof(f->rows[0]));
     old->count = f->count;
     old->valid = true;
-    old->document = f->document;
     old->at_eof = eof_doc;
     old->compact = compact;
-    if (f->document && p->files[p->file_index].named && !p->opts.no_watch)
+    if (p->files[p->file_index].named && !p->opts.no_watch)
         capture_viewport(p);
 
     p->dirty = false;
@@ -972,6 +1028,10 @@ static int paint_frame(struct pager *p)
     p->redraw = false;
     p->keep_top = false;
     p->waiting = state == TAM_RENDER_WAIT;
+    if (!final && tam_tui_modal(p->ui) != TAM_TUI_MODAL_NONE) {
+        p->overlay_shown = true;
+        return draw_ui(p, true);
+    }
     if (final) {
         if (single_row && output(p, "\r\n") < 0)
             return -1;
@@ -1406,7 +1466,7 @@ static int move_attn_down(struct pager *p)
     }
     p->attn = next;
     bool in_view = false;
-    if (p->current.valid && p->current.document) {
+    if (p->current.valid) {
         for (int i = 0; i < p->current.count; i++) {
             if (tam_position_equal(p->current.rows[i], p->attn)) {
                 in_view = true;
@@ -1484,7 +1544,7 @@ static int cycle_link(struct pager *p, int dir)
     if (align(p, lpos, &p->attn) < 0)
         return -1;
     bool in_view = false;
-    if (p->current.valid && p->current.document) {
+    if (p->current.valid) {
         for (int i = 0; i < p->current.count; i++) {
             if (tam_position_equal(p->current.rows[i], p->attn)) {
                 in_view = true;
@@ -1844,7 +1904,7 @@ static int watch_active_file(struct pager *p, bool switching)
         return 0;
 
     bool tail = p->following || p->job == GO_END || (!switching && change == WATCH_APPEND &&
-                                 p->current.valid && p->current.document &&
+                                 p->current.valid &&
                                  p->current.at_eof);
     bool rendered = file->render_mode;
     file->render_stale = true;
@@ -1965,42 +2025,106 @@ advance_eof:
     return TAM_RENDER_ROW;
 }
 
-static void edit_query(struct pager *p, tam_key_event_t key)
+static int keep_output_processing(const tam_tty_t *tty);
+
+static int prompt_for(struct pager *p, enum prompt prompt,
+                      const char *label, const char *submit)
 {
-    if (key.type == TAM_KEY_ESC ||
-        (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
-         key.codepoint == 'c')) {
-        p->prompt = COMMAND;
-    } else if (key.type == TAM_KEY_ENTER) {
-        int direction = p->prompt == FIND_FORWARD ? 1 : -1;
-        p->prompt = COMMAND;
-        if (p->query_length && !compile_regex(p, p->query))
-            return;
+    const tam_tui_prompt_options_t options = {.label = label, .submit = submit};
+    if (tam_tui_prompt(p->ui, &options) < 0)
+        return -1;
+    p->prompt = prompt;
+    return 0;
+}
+
+static int open_file(struct pager *p, const char *path)
+{
+    if (!*path)
+        return 0;
+
+    static const char *const env[] = {"TAM_OPEN_HOLD=1", NULL};
+    const tam_proc_opts_t options = {.stdin_fd = p->tty.in_fd, .env = env};
+    const char *const argv[] = {"tam-open", "--", path, NULL};
+    int status = 0;
+    int error = 0;
+    if (output(p, "\033[?25h\r\033[K") < 0 || tam_tty_suspend(&p->tty) < 0)
+        return -1;
+    if (tam_run_foreground_opts(argv, &options, &status) < 0)
+        error = errno;
+    if (tam_tty_resume(&p->tty) < 0 || keep_output_processing(&p->tty) < 0)
+        return -1;
+    p->current.valid = false;
+    p->overlay_shown = false;
+    p->keep_top = true;
+    p->input_used = p->input_length;
+
+    if (error == ENOENT) {
+        p->message = "Cannot open file: tam-open is not installed";
+    } else if (error != 0) {
+        snprintf(p->message_buf, sizeof(p->message_buf), "Cannot start tam-open: %s",
+                 strerror(error));
+        p->message = p->message_buf;
+    } else if (status != 0) {
+        snprintf(p->message_buf, sizeof(p->message_buf),
+                 "tam-open could not open the file (status %d)", status);
+        p->message = p->message_buf;
+    } else {
+        p->message = NULL;
+    }
+    return 0;
+}
+
+static int submit_prompt(struct pager *p, const char *text)
+{
+    enum prompt prompt = p->prompt;
+    p->prompt = COMMAND;
+    if (prompt == OPEN_FILE)
+        return open_file(p, text);
+    if (prompt == GO_TO_LINE) {
+        uint64_t line;
+        if (tam_parse_u64(text, strlen(text), 10, 0, &line) != 0 || line == 0) {
+            p->message = "Enter a positive line number";
+            return 0;
+        }
+        save_jump_mark(p);
+        p->search.hit = -1;
+        p->cursor = (struct tam_position){0};
+        p->remaining = line - 1;
+        p->job = GO_LINE;
+        return 0;
+    }
+    if (prompt == FIND_FORWARD || prompt == FIND_BACKWARD) {
+        int direction = prompt == FIND_FORWARD ? 1 : -1;
+        if (*text && !compile_regex(p, text))
+            return 0;
         p->search.original_direction = direction;
         p->search.hit = -1;
         start_search(p, direction, false);
-    } else if (key.type == TAM_KEY_BACKSPACE && p->query_length) {
-        do {
-            p->query_length--;
-        } while (p->query_length &&
-                 (p->query[p->query_length] & 0xc0) == 0x80);
-    } else if (key.type == TAM_KEY_CHAR && !key.mods && key.codepoint >= 32) {
-        char bytes[4];
-        size_t n = tam_utf8_encode(key.codepoint, bytes);
-        if (n <= SEARCH_SIZE - p->query_length) {
-            memcpy(p->query + p->query_length, bytes, n);
-            p->query_length += n;
-        }
     }
-    p->query[p->query_length] = '\0';
+    return 0;
 }
 
-static int handle_mark_prompt(struct pager *p, tam_key_event_t key, int c,
-                              bool ctrl_c)
+static int copy_line(struct pager *p)
+{
+    struct tam_position row = has_attention_line(p) ? p->attn : p->top;
+    off_t start = line_start(p->source, row.byte);
+    size_t length;
+    off_t next;
+    if (start < 0 || read_logical_line(p, start, &length, &next) != TAM_RENDER_ROW)
+        return 0;
+    if (tam_tty_osc52_copy(&p->tty, p->search.line, length) < 0) {
+        p->message = "Cannot copy the current line";
+    } else {
+        p->message = "Copied current line";
+    }
+    return 0;
+}
+
+static int handle_mark_prompt(struct pager *p, tam_key_event_t key, int c)
 {
     enum prompt mode = p->prompt;
     p->prompt = COMMAND;
-    if (ctrl_c || key.type == TAM_KEY_ESC)
+    if (key.type == TAM_KEY_ESC)
         return 0;
 
     int idx = mark_index(c);
@@ -2037,13 +2161,12 @@ static int handle_mark_prompt(struct pager *p, tam_key_event_t key, int c,
     return align(p, p->top, &p->top);
 }
 
-static void handle_colon_prompt(struct pager *p, tam_key_event_t key, int c,
-                                bool ctrl_c)
+static void handle_colon_prompt(struct pager *p, tam_key_event_t key, int c)
 {
     uint64_t count = p->count;
     p->count = 0;
     p->prompt = COMMAND;
-    if (ctrl_c || key.type == TAM_KEY_ESC)
+    if (key.type == TAM_KEY_ESC)
         return;
 
     if (c == 'n') {
@@ -2092,8 +2215,6 @@ static int handle_key(struct pager *p, tam_key_event_t key)
     p->dirty = true;
     int c = key.type == TAM_KEY_CHAR && !key.mods && key.codepoint < 128
             ? (int)key.codepoint : 0;
-    bool ctrl_c = key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
-                  key.codepoint == 'c';
     /* tam-idol keys: Ctrl+P pauses (as the shell's VSUSP does); Ctrl+Z is
      * Undo, which a read-only viewer does not have, so it does nothing. */
     if (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
@@ -2104,48 +2225,18 @@ static int handle_key(struct pager *p, tam_key_event_t key)
     if (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
         key.codepoint == 'z')
         return 0;
-    if (p->prompt == HELP) {
-        if (c == 'q') {
-            p->prompt = COMMAND;
-            p->quit = true;
-            return 0;
-        }
-        if (c == 'g' || c == 'h' || key.type == TAM_KEY_ESC || ctrl_c) {
-            p->prompt = COMMAND;
-            p->redraw = true;
-            return 0;
-        }
-        if (key.type == TAM_KEY_DOWN || c == 'j' || key.type == TAM_KEY_ENTER) {
-            p->help_offset++;
-            p->redraw = true;
-        } else if (key.type == TAM_KEY_UP || c == 'k') {
-            if (p->help_offset > 0)
-                p->help_offset--;
-            p->redraw = true;
-        } else if (key.type == TAM_KEY_PAGE_DOWN || c == ' ') {
-            p->help_offset += p->height;
-            p->redraw = true;
-        } else if (key.type == TAM_KEY_PAGE_UP || c == 'b') {
-            p->help_offset = p->help_offset > p->height ? p->help_offset - p->height : 0;
-            p->redraw = true;
-        }
-        return 0;
-    }
     if (p->prompt == MARK_SET || p->prompt == MARK_GOTO)
-        return handle_mark_prompt(p, key, c, ctrl_c);
+        return handle_mark_prompt(p, key, c);
     if (p->prompt == COLON) {
-        handle_colon_prompt(p, key, c, ctrl_c);
+        handle_colon_prompt(p, key, c);
         return 0;
     }
-    if (p->prompt != COMMAND) {
-        edit_query(p, key);
-        return 0;
-    }
-    if (c == 'q') {
+    if (c == 'q' || (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL &&
+                     key.codepoint == 'q')) {
         p->quit = true;
         return 0;
     }
-    if (ctrl_c || key.type == TAM_KEY_ESC) {
+    if (key.type == TAM_KEY_ESC) {
         if (p->following) {
             p->following = false;
             p->hold_eof = true;
@@ -2265,25 +2356,15 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         p->redraw = true;
         p->message = p->opts.color ? "Color on" : "Color off";
         return 0;
-    } else if (c == 'g' && count == 0) {
-        p->prompt = HELP;
-        p->help_offset = 0;
-        p->redraw = true;
-        return 0;
-    } else if ((c == 'g' && count > 0) || key.type == TAM_KEY_HOME || c == '<') {
+    } else if (key.type == TAM_KEY_HOME || c == '<') {
         save_jump_mark(p);
         p->search.hit = -1;
         p->cursor = (struct tam_position){0};
-        if (count > 1 && c == 'g') {
-            p->remaining = count - 1;
-            p->job = GO_LINE;
-        } else {
-            p->top = p->cursor;
-            p->attn = p->cursor;
-            catch_link_on_attn(p, 1);
-            p->redraw = true;
-        }
-    } else if (c == 'G' || key.type == TAM_KEY_END) {
+        p->top = p->cursor;
+        p->attn = p->cursor;
+        catch_link_on_attn(p, 1);
+        p->redraw = true;
+    } else if (key.type == TAM_KEY_END) {
         save_jump_mark(p);
         p->cursor = (struct tam_position){0};
         p->job = GO_END;
@@ -2300,17 +2381,14 @@ static int handle_key(struct pager *p, tam_key_event_t key)
         p->prompt = MARK_SET;
     } else if (c == '\'') {
         p->prompt = MARK_GOTO;
-    } else if (c == '/' || c == '?') {
-        p->query_length = 0;
-        p->query[0] = '\0';
-        p->prompt = c == '/' ? FIND_FORWARD : FIND_BACKWARD;
+    } else if (c == '/' || c == '?' || (key.type == TAM_KEY_CHAR &&
+                                        key.mods == TAM_MOD_CTRL &&
+                                        key.codepoint == 'f')) {
+        return prompt_for(p, c == '?' ? FIND_BACKWARD : FIND_FORWARD,
+                          c == '?' ? "?" : "/", "Find");
     } else if (c == 'n' || c == 'N') {
         start_search(p, c == 'n' ? p->search.original_direction
                                  : -p->search.original_direction, true);
-    } else if (c == 'h') {
-        p->prompt = HELP;
-        p->help_offset = 0;
-        p->redraw = true;
     }
 
     if (movement) {
@@ -2339,6 +2417,8 @@ static int handle_key(struct pager *p, tam_key_event_t key)
 static int refresh_size(struct pager *p)
 {
     ssize_t previous_link = p->focused_link;
+    if (p->overlay_shown && restore_overlay_cursor(p) < 0)
+        return -1;
     if (p->current.valid &&
         output(p, p->current.compact ? "\r\033[K" : "\r\033[K\r\n") < 0)
         return -1;
@@ -2382,6 +2462,8 @@ static int keep_output_processing(const tam_tty_t *tty)
 
 static int suspend_view(struct pager *p)
 {
+    if (p->overlay_shown && restore_overlay_cursor(p) < 0)
+        return -1;
     if (p->current.valid && output(p, "\r\033[K") < 0)
         return -1;
     /* Pause, then come back with exactly the modes we had. job_stop also
@@ -2392,32 +2474,124 @@ static int suspend_view(struct pager *p)
         return 0;
     if (keep_output_processing(&p->tty) < 0)
         return -1;
-    tam_key_init(&p->keys);
+    p->input_used = p->input_length;
     return refresh_size(p);
 }
 
 static int poll_keys(struct pager *p)
 {
-    unsigned char bytes[TAM_KEY_BUF_SIZE];
-    size_t room = sizeof(bytes) - tam_key_pending(&p->keys);
-    if (!room) {
-        tam_key_init(&p->keys);
-        room = sizeof(bytes);
-    }
-    ssize_t count = read(p->tty.in_fd, bytes, room);
-    if (count < 0 && errno == EINTR)
-        return 0;
-    if (count == 0) {
-        p->quit = true;
-        return 0;
-    }
+    ssize_t count = read(p->tty.in_fd, p->input, sizeof(p->input));
     if (count < 0)
-        return -1;
-    if (tam_key_feed(&p->keys, bytes, (size_t)count) < 0) {
-        errno = EIO;
-        return -1;
+        return errno == EINTR ? 0 : -1;
+    if (count == 0)
+        p->quit = true;
+    p->input_length = (size_t)count;
+    p->input_used = 0;
+    return 0;
+}
+
+static int next_event(struct pager *p, tam_tui_event_t *event)
+{
+    for (;;) {
+        int ready = tam_tui_next(p->ui, event);
+        if (ready != 0 || p->input_used == p->input_length)
+            return ready;
+        int taken = tam_tui_feed(p->ui, p->input + p->input_used,
+                                 p->input_length - p->input_used);
+        if (taken <= 0) {
+            if (taken == 0) errno = EIO;
+            return -1;
+        }
+        p->input_used += (size_t)taken;
+    }
+}
+
+static int point(struct pager *p, const tam_tui_event_t *event)
+{
+    if (event->type == TAM_TUI_EVENT_SCROLL) {
+        if (p->following || p->job != IDLE)
+            return 0;
+        int delta = (int)p->mouse_rows.top - WHEEL_MARGIN;
+        if (delta < 0)
+            return back(p, p->top, -delta, &p->top);
+        if (delta > 0) {
+            p->cursor = p->top;
+            p->remaining = (unsigned)delta;
+            p->job = ADVANCE;
+        }
+    } else if (event->type == TAM_TUI_EVENT_FOCUS &&
+               event->index >= WHEEL_MARGIN &&
+               event->index - WHEEL_MARGIN < (size_t)p->current.count &&
+               has_attention_line(p)) {
+        p->attn = p->current.rows[event->index - WHEEL_MARGIN];
+        catch_link_on_attn(p, 1);
+    } else if (event->type == TAM_TUI_EVENT_ACTION) {
+        return follow_focused_link(p);
     }
     return 0;
+}
+
+static int handle_event(struct pager *p, const tam_tui_event_t *event)
+{
+    p->dirty = true;
+    if (event->target == &p->mouse_rows)
+        return point(p, event);
+    if (event->type == TAM_TUI_EVENT_SUBMIT)
+        return submit_prompt(p, event->text);
+    if (event->type == TAM_TUI_EVENT_CANCEL) {
+        if (tam_tui_modal(p->ui) == TAM_TUI_MODAL_NONE &&
+            (p->prompt == FIND_FORWARD || p->prompt == FIND_BACKWARD ||
+             p->prompt == GO_TO_LINE || p->prompt == OPEN_FILE))
+            p->prompt = COMMAND;
+        return 0;
+    }
+    if (event->type == TAM_TUI_EVENT_ACTION && p->prompt == COMMAND) {
+        const char *id = event->action;
+        if (!strcmp(id, "guidance"))
+            return tam_tui_help(p->ui);
+        if (!strcmp(id, "execute"))
+            return tam_tui_menu(p->ui, true);
+        if (!strcmp(id, "open"))
+            return prompt_for(p, OPEN_FILE, "Open file", "Open");
+        if (!strcmp(id, "go-to-line"))
+            return prompt_for(p, GO_TO_LINE, "Line number", "Go");
+        if (!strcmp(id, "copy"))
+            return copy_line(p);
+    }
+    tam_key_event_t key = {0};
+    if (event->type == TAM_TUI_EVENT_TEXT && p->prompt == COMMAND &&
+        (event->codepoint < '0' || event->codepoint > '9'))
+        return 0;
+    if (!view_action_key(event, &key))
+        return 0;
+    if (p->prompt != COMMAND) {
+        /* The mark and file shortcuts take one literal character, even
+         * when that character has a binding in the pager. */
+        key = event->key;
+        if (event->type == TAM_TUI_EVENT_ACTION &&
+            !strcmp(event->action, "guidance") && key.mods == TAM_MOD_CTRL)
+            return tam_tui_help(p->ui);
+        if (key.type == TAM_KEY_CHAR && key.mods == TAM_MOD_CTRL) {
+            if (key.codepoint == 'c')
+                return copy_line(p);
+            if (key.codepoint == 'q') {
+                p->quit = true;
+                return 0;
+            }
+        }
+    }
+    return handle_key(p, key);
+}
+
+static int dispatch(struct pager *p, const tam_tui_event_t *event)
+{
+    p->external_armed = false;
+    int result = handle_event(p, event);
+    if (!p->external_armed) {
+        free(p->pending_external);
+        p->pending_external = NULL;
+    }
+    return result;
 }
 
 static int64_t monotonic_ms(void)
@@ -2468,20 +2642,15 @@ static int run(struct pager *p, int wake)
         if (p->quit)
             break;
 
-        tam_key_event_t key;
-        int ready = tam_key_next(&p->keys, &key);
+        tam_tui_event_t event;
+        int ready = next_event(p, &event);
+        if (ready < 0)
+            return -1;
         if (ready > 0) {
-            p->external_armed = false;
-            if (handle_key(p, key) < 0)
+            if (dispatch(p, &event) < 0)
                 return -1;
-            if (!p->external_armed) {
-                free(p->pending_external);
-                p->pending_external = NULL;
-            }
             continue;
         }
-        if (ready < 0)
-            tam_key_init(&p->keys);
 
         struct file_entry *current_file = &p->files[p->file_index];
         bool rendering_input = (current_file->render_mode || !current_file->render_inited) &&
@@ -2496,7 +2665,7 @@ static int run(struct pager *p, int wake)
         };
         bool scanning = p->job != IDLE && job_state != TAM_RENDER_WAIT;
         int timeout = scanning ? 0
-                    : tam_key_pending(&p->keys) ? 50
+                    : tam_tui_waiting(p->ui) ? 50
                     : (p->following && !watching && !p->source->spool)
                       ? WATCH_INTERVAL_MS : -1;
         bool watch_timeout = false;
@@ -2516,18 +2685,10 @@ static int run(struct pager *p, int wake)
         if (n < 0)
             return -1;
         if (n == 0 && !scanning && !watch_timeout) {
-            if (tam_key_pending(&p->keys)) {
-                int got_key = tam_key_timeout(&p->keys, &key);
-                tam_key_init(&p->keys);
-                if (got_key > 0) {
-                    p->external_armed = false;
-                    if (handle_key(p, key) < 0)
-                        return -1;
-                    if (!p->external_armed) {
-                        free(p->pending_external);
-                        p->pending_external = NULL;
-                    }
-                }
+            if (tam_tui_waiting(p->ui)) {
+                int got_event = tam_tui_timeout(p->ui, &event);
+                if (got_event < 0 || (got_event > 0 && dispatch(p, &event) < 0))
+                    return -1;
             }
             if (p->following && !current_file->named && !p->source->spool &&
                 p->job == IDLE) {
@@ -2589,9 +2750,8 @@ static int run(struct pager *p, int wake)
         }
     }
 
-    if (p->current.valid && !p->current.document) {
-        p->prompt = COMMAND;
-        p->quit = true;
+    if (p->overlay_shown) {
+        tam_tui_dismiss(p->ui);
         if (paint(p) < 0)
             return -1;
     }
@@ -2686,9 +2846,25 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
             goto cleanup;
     }
 
+    const tam_tui_options_t ui_options = {
+        .rows = p.tty.rows,
+        .cols = p.tty.cols,
+        .colors = !opts.color ? TAM_TUI_COLORS_NONE :
+                  opts.linux_vt ? TAM_TUI_COLORS_8 : TAM_TUI_COLORS_AUTO,
+        .chars = opts.ascii ? TAM_TUI_CHARS_ASCII : TAM_TUI_CHARS_AUTO,
+        .write = ui_output,
+        .ctx = &p,
+    };
+    p.ui = tam_tui_open(&ui_options);
+    p.actions = view_actions(true);
+    if (!p.ui || !p.actions)
+        goto cleanup;
+    tam_tui_use(p.ui, p.actions, VIEW_CONTEXT);
+
     if (size_view(&p) == 0 && signal_pipe(wake) == 0 &&
         tam_tty_raw(&p.tty, true) == 0 &&
-        keep_output_processing(&p.tty) == 0) {
+        keep_output_processing(&p.tty) == 0 &&
+        (opts.linux_vt || tam_tty_paste(&p.tty, true) == 0)) {
         /* Our signal pipe handles INT, TERM, HUP and QUIT; this covers
          * crashes and an exit that skips the cleanup below. */
         (void)tam_tty_install_restore(&p.tty);
@@ -2712,6 +2888,8 @@ cleanup:;
         error = errno;
     }
     tam_tty_close(&p.tty);
+    tam_tui_close(p.ui);
+    tam_tui_actions_free(p.actions);
     wake_fd = -1;
     for (int i = 0; i < 2; i++)
         if (wake[i] >= 0)

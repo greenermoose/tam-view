@@ -35,8 +35,8 @@ CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla
 # The document source, layout and renderers are libtam-render (libtam 0.13.0),
 # linked before libtam.
-LIBTAM ?= $(LIBTAM_PREFIX)/lib/libtam-render.a $(LIBTAM_PREFIX)/lib/libtam.a
-OBJECTS = $(addprefix $(BUILD)/,main.o watch.o pager.o)
+LIBTAM ?= $(addprefix $(LIBTAM_PREFIX)/lib/,libtam-render.a libtam-tui.a libtam-actions.a libtam-keymap.a libtam.a)
+OBJECTS = $(addprefix $(BUILD)/,main.o watch.o pager.o interface.o)
 
 all:
 	+@$(RUN_SESSION) "tam-view: all" $(MAKE) --no-print-directory _all
@@ -45,7 +45,7 @@ _all:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
-	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 20 || (TAM_VERSION_MINOR == 20 && TAM_VERSION_PATCH < 7))\n#error libtam 0.20.7 or later required\n#endif\n#include <tam_render.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.20.7 or later, with libtam-render' >&2; exit 1; }
+	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 47 || (TAM_VERSION_MINOR == 47 && TAM_VERSION_PATCH < 1))\n#error libtam 0.47.1 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.47.1 or later, with libtam-render' >&2; exit 1; }
 
 $(OBJECTS): | libtam-check
 
@@ -87,7 +87,7 @@ sanitize:
 	+@$(RUN_SESSION) "tam-view: sanitize" $(MAKE) --no-print-directory _sanitize
 
 _sanitize:
-	+$(MAKE) --no-print-directory BUILD=build/sanitize \
+	+$(MAKE) --no-print-directory BUILD=$(BUILD)/sanitize \
 	  CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie' \
 	  LDFLAGS='-fsanitize=address,undefined -no-pie' _test
 

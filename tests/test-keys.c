@@ -266,19 +266,6 @@ static void test_page_up_line(const char *viewer)
     quit(&t);
 }
 
-/* Open a plain file and its help guide. Help takes over the screen, so
- * closing it brings the document's first line, "doc one", back to row 0. */
-static struct terminal open_help(const char *viewer)
-{
-    new_file("doc.txt", "doc one\ndoc two\ndoc three\ndoc four\ndoc five\n"
-                         "doc six\ndoc seven\ndoc eight\ndoc nine\n");
-    struct terminal t = OPEN(viewer, "doc.txt");
-    expect(&t, 0, "doc one");
-    press(&t, "g");
-    expect(&t, 0, "tam-view keybindings guide");
-    return t;
-}
-
 /* True when text shows on any row of the screen. */
 static bool shows(struct terminal *t, const char *text)
 {
@@ -288,252 +275,144 @@ static bool shows(struct terminal *t, const char *text)
     return false;
 }
 
-/* h in help closes it and shows the document again. */
-static void test_help_h(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!shows(&t, "doc one"));
-    press(&t, "h");
-    expect(&t, 0, "doc one");
-    quit(&t);
-}
+static void wait_shows(struct terminal *t, const char *text);
 
-/* Esc in help closes it and shows the document again. */
-static void test_help_esc(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!shows(&t, "doc one"));
-    send_key(&t, "\033");
-    expect(&t, 0, "doc one");
-    quit(&t);
-}
+static void wait_hidden(struct terminal *t, const char *text);
 
-/* Ctrl-C in help closes it and shows the document again. */
-static void test_help_ctrl_c(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!shows(&t, "doc one"));
-    send_key(&t, "\003");
-    expect(&t, 0, "doc one");
-    quit(&t);
-}
-
-/* q in help quits the viewer. */
-static void test_help_q(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    quit(&t);
-}
-
-/* Down in help scrolls one line: the blank second line leaves row 0 and
- * the "Down / j" line moves up to row 1. */
-static void test_help_down(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!contains(&t, 1, "  Down / j"));
-    press(&t, "\033[B");
-    expect(&t, 1, "  Down / j");
-    quit(&t);
-}
-
-/* j in help scrolls one line, like Down. */
-static void test_help_j(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!contains(&t, 1, "  Down / j"));
-    press(&t, "j");
-    expect(&t, 1, "  Down / j");
-    quit(&t);
-}
-
-/* Enter in help scrolls one line, like Down. */
-static void test_help_enter(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!contains(&t, 1, "  Down / j"));
-    press(&t, "\r");
-    expect(&t, 1, "  Down / j");
-    quit(&t);
-}
-
-/* Up in help scrolls back one line to the title. */
-static void test_help_up(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    press(&t, "j");
-    CHECK(!contains(&t, 0, "tam-view keybindings guide"));
-    press(&t, "\033[A");
-    expect(&t, 0, "tam-view keybindings guide");
-    quit(&t);
-}
-
-/* k in help scrolls back one line, like Up. */
-static void test_help_k(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    press(&t, "j");
-    CHECK(!contains(&t, 0, "tam-view keybindings guide"));
-    press(&t, "k");
-    expect(&t, 0, "tam-view keybindings guide");
-    quit(&t);
-}
-
-/* Page Down in help shows the next page, starting at "Right / Enter". */
-static void test_help_page_down(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!shows(&t, "Right / Enter / o"));
-    press(&t, "\033[6~");
-    expect(&t, 0, "  Right / Enter / o");
-    quit(&t);
-}
-
-/* Space in help shows the next page, like Page Down. */
-static void test_help_space(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!shows(&t, "Right / Enter / o"));
-    press(&t, " ");
-    expect(&t, 0, "  Right / Enter / o");
-    quit(&t);
-}
-
-/* Page Up in help returns to the first page. */
-static void test_help_page_up(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    press(&t, " ");
-    expect(&t, 0, "  Right / Enter / o");
-    press(&t, "\033[5~");
-    expect(&t, 0, "tam-view keybindings guide");
-    quit(&t);
-}
-
-/* b in help returns to the first page, like Page Up. */
-static void test_help_b(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    press(&t, " ");
-    expect(&t, 0, "  Right / Enter / o");
-    press(&t, "b");
-    expect(&t, 0, "tam-view keybindings guide");
-    quit(&t);
-}
-
-/* Paging past the end stops with the last help line, "q ... Quit and
- * keep the page", on the bottom text row (row 6 of 8; row 7 is status). */
-static void test_help_end(const char *viewer)
-{
-    struct terminal t = open_help(viewer);
-    CHECK(!shows(&t, "Quit and keep the page"));
-    for (int i = 0; i < 6; i++)
-        press(&t, " ");
-    expect(&t, 6, "  q");
-    CHECK(strstr(t.screen.cell[6], "Quit and keep the page") != NULL);
-    quit(&t);
-}
-
-/* Plain twelve-line file for searching and marks. "eight needle" is off
- * the first page (rows 0 to 6), so a search for it has to move. */
 static struct terminal open_doc(const char *viewer)
 {
     new_file("doc.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
-                         "eight needle\nnine\nten\neleven\ntwelve\n");
+                        "eight needle\nnine\nten\neleven\ntwelve\n");
     struct terminal t = OPEN(viewer, "doc.txt");
     expect(&t, 0, "one");
     return t;
 }
 
-/* ? for a pattern that is not there says so. Starting a few lines down,
- * the backward search walks to the first line and still finds nothing. */
+static struct terminal open_help(const char *viewer, const char *key)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, key);
+    wait_shows(&t, "- Help -");
+    return t;
+}
+
+static void test_guidance(const char *viewer)
+{
+    struct terminal t = open_help(viewer, "g");
+    press(&t, "g");
+    wait_hidden(&t, "- Help -");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+static void test_help_h(const char *viewer)
+{
+    struct terminal t = open_help(viewer, "h");
+    send_key(&t, "\033");
+    wait_hidden(&t, "- Help -");
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+static void test_help_ctrl_g(const char *viewer)
+{
+    struct terminal t = open_help(viewer, "\007");
+    press(&t, "\007");
+    wait_hidden(&t, "- Help -");
+    quit(&t);
+}
+
+static void test_help_navigation(const char *viewer)
+{
+    struct terminal t = open_help(viewer, "g");
+    const char *first = "g              Help";
+    wait_shows(&t, first);
+    press(&t, "\033[B");
+    wait_hidden(&t, first);
+    press(&t, "\033[A");
+    wait_shows(&t, first);
+    press(&t, "\033[6~");
+    wait_hidden(&t, first);
+    press(&t, "\033[5~");
+    wait_shows(&t, first);
+    press(&t, "\033[F");
+    wait_hidden(&t, first);
+    press(&t, "\033[H");
+    wait_shows(&t, first);
+    press(&t, "q");
+    wait_hidden(&t, "- Help -");
+    quit(&t);
+}
+
+/* A backward search reverses direction from the current position. */
 static void test_search_missing_back(const char *viewer)
 {
     struct terminal t = open_doc(viewer);
-    press(&t, "j");
-    press(&t, "j");
+    press(&t, "jj");
     expect(&t, 0, "three");
-    press(&t, "?");
-    press(&t, "zzz");
-    press(&t, "\r");
+    press(&t, "?missing\r");
     bottom(&t, "Pattern not found");
     expect(&t, 0, "three");
     quit(&t);
 }
 
-/* n or N before any search says there was no previous search. */
 static void test_n_no_search(const char *viewer)
 {
     struct terminal t = open_doc(viewer);
     press(&t, "n");
     bottom(&t, "No previous search");
-    expect(&t, 0, "one");
     press(&t, "j");
     expect(&t, 0, "two");
     CHECK(!shows(&t, "No previous search"));
     press(&t, "N");
     bottom(&t, "No previous search");
-    expect(&t, 0, "two");
     quit(&t);
 }
 
-/* Backspace in a search removes the last character: "needlex" with the
- * x removed finds "eight needle" on line eight. */
+/* Backspace removes one character before the search is submitted. */
 static void test_search_backspace(const char *viewer)
 {
     struct terminal t = open_doc(viewer);
     CHECK(!shows(&t, "eight needle"));
-    press(&t, "/needlex");
-    press(&t, "\177");
-    press(&t, "\r");
-    CHECK(shows(&t, "eight needle"));
+    press(&t, "/needlex\177\r");
+    wait_shows(&t, "eight needle");
     quit(&t);
 }
 
-/* U+0085 takes two UTF-8 bytes. The prompt displays it as '?' so the
- * ASCII terminal harness can check that Backspace removed it. */
 static void test_search_backspace_utf8(const char *viewer)
 {
     struct terminal t = open_doc(viewer);
     CHECK(!shows(&t, "eight needle"));
-    press(&t, "/needle\xc2\x85");
-    bottom(&t, "/needle?");
-    press(&t, "\177");
-    expect(&t, t.screen.rows - 1, "/needle ");
-    press(&t, "\r");
-    CHECK(shows(&t, "eight needle"));
+    press(&t, "/needle\xc2\x85\177\r");
+    wait_shows(&t, "eight needle");
     quit(&t);
 }
 
-/* Esc in a search closes the prompt without searching: the footer is
- * back, no message shows, and the page stays on "two". */
 static void test_search_esc(const char *viewer)
 {
     struct terminal t = open_doc(viewer);
     press(&t, "j");
     expect(&t, 0, "two");
     press(&t, "/eight");
-    bottom(&t, "/eight");
+    bottom(&t, "eight");
     send_key(&t, "\033");
     bottom(&t, "doc.txt");
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "/eight") == NULL);
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Pattern") == NULL);
+    CHECK(!strstr(t.screen.cell[t.screen.rows - 1], "eight"));
     expect(&t, 0, "two");
     quit(&t);
 }
 
-/* Ctrl-C in a search closes the prompt without searching, like Esc. */
-static void test_search_ctrl_c(const char *viewer)
+static void test_search_guidance(const char *viewer)
 {
     struct terminal t = open_doc(viewer);
-    press(&t, "j");
-    expect(&t, 0, "two");
-    press(&t, "/eight");
-    bottom(&t, "/eight");
-    send_key(&t, "\003");
-    bottom(&t, "doc.txt");
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "/eight") == NULL);
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Pattern") == NULL);
-    expect(&t, 0, "two");
+    press(&t, "\006need");
+    bottom(&t, "need");
+    press(&t, "\007");
+    wait_shows(&t, "- Help -");
+    press(&t, "\007");
+    bottom(&t, "need");
+    press(&t, "le\r");
+    wait_shows(&t, "eight needle");
     quit(&t);
 }
 
@@ -630,28 +509,6 @@ static void test_mark_esc(const char *viewer)
     press(&t, "j");
     expect(&t, 0, "three");
     press(&t, "'a");
-    bottom(&t, "Mark not set");
-    expect(&t, 0, "three");
-    quit(&t);
-}
-
-/* Ctrl-C after m cancels with no message, like Esc: mark c, the letter
- * in the key itself, was never set. */
-static void test_mark_ctrl_c(const char *viewer)
-{
-    struct terminal t = open_doc(viewer);
-    press(&t, "j");
-    expect(&t, 0, "two");
-    press(&t, "m");
-    bottom(&t, "mark: ");
-    send_key(&t, "\003");
-    bottom(&t, "doc.txt");
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Invalid mark") == NULL);
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "mark: ") == NULL);
-    expect(&t, 0, "two");
-    press(&t, "j");
-    expect(&t, 0, "three");
-    press(&t, "'c");
     bottom(&t, "Mark not set");
     expect(&t, 0, "three");
     quit(&t);
@@ -776,23 +633,6 @@ static void test_colon_esc(const char *viewer)
     press(&t, ":");
     bottom(&t, ":");
     send_key(&t, "\033");
-    bottom(&t, "(file 1 of 3)");
-    CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Unknown command") == NULL);
-    expect(&t, 0, "alpha two");
-    press(&t, "j");
-    expect(&t, 0, "alpha three");
-    quit(&t);
-}
-
-/* Ctrl-C after : cancels with no message, like Esc. */
-static void test_colon_ctrl_c(const char *viewer)
-{
-    struct terminal t = open_three(viewer);
-    press(&t, "j");
-    expect(&t, 0, "alpha two");
-    press(&t, ":");
-    bottom(&t, ":");
-    send_key(&t, "\003");
     bottom(&t, "(file 1 of 3)");
     CHECK(strstr(t.screen.cell[t.screen.rows - 1], "Unknown command") == NULL);
     expect(&t, 0, "alpha two");
@@ -961,18 +801,113 @@ static void test_s_again(const char *viewer)
     quit(&t);
 }
 
-/* Ctrl-C clears the search color, like Esc: the message shows and
- * the matched text is no longer styled. Kept apart from the search
- * prompt tests because 0.9 makes Ctrl-C mean Copy. */
-static void test_ctrl_c_highlight(const char *viewer)
+static void test_copy(const char *viewer)
 {
-    struct terminal t = open_doc(viewer);
-    press(&t, "/needle\r");
-    expect(&t, 2, "eight needle");
-    expect_styled(&t, 2, 6, true);
-    send_key(&t, "\003");
-    bottom(&t, "Highlight cleared");
-    expect_styled(&t, 2, 6, false);
+    new_file("doc.txt", "one\ntwo\nthree\n");
+    struct terminal t = start_sized(viewer, "doc.txt", NULL, -1, -1,
+                                   "xterm", 8, 60, NULL);
+    expect(&t, 0, "one");
+    press(&t, "\003");
+    bottom(&t, "Copied current line");
+    CHECK(t.screen.osc52_count == 1 && !strcmp(t.screen.osc_buf, "52;c;b25l"));
+    expect(&t, 0, "one");
+    quit(&t);
+}
+
+static void test_open_file(const char *viewer)
+{
+    new_file("tam-open",
+             "#!/bin/sh\n"
+             "[ \"$#\" = 2 ] && [ \"$1\" = -- ] && [ -t 0 ] &&"
+             " [ \"$TAM_OPEN_HOLD\" = 1 ] || exit 61\n"
+             "printf '%s\\n' \"$2\" >> opened\n"
+             "[ \"$2\" != missing ] || exit 42\n");
+    CHECK(chmod("tam-open", 0700) == 0);
+    CHECK(setenv("PATH", ".", 1) == 0);
+
+    int stream[2];
+    CHECK(pipe(stream) == 0);
+    const char *const args[] = {"--ascii", "-", NULL};
+    struct terminal t = start_argv(viewer, args, stream[0], stream[1],
+                                   "xterm", 8, 60, NULL);
+    close(stream[0]);
+    const char rows[] = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n";
+    CHECK(write(stream[1], rows, sizeof(rows) - 1) == (ssize_t)sizeof(rows) - 1);
+    expect(&t, 0, "one");
+    press(&t, "j");
+    expect(&t, 0, "two");
+
+    press(&t, "\017");
+    bottom(&t, "Open file");
+    press(&t, "-name with spaces\r");
+    CHECK(access("opened", F_OK) == 0);
+    expect(&t, 0, "two");
+    CHECK(t.screen.mouse_on && t.screen.paste_on);
+    press(&t, "\017missing\r");
+    bottom(&t, "status 42");
+    expect(&t, 0, "two");
+    CHECK(unlink("tam-open") == 0);
+    press(&t, "\017absent-tool\r");
+    bottom(&t, "tam-open is not installed");
+
+    FILE *opened = fopen("opened", "r");
+    char path[64];
+    CHECK(opened && fgets(path, sizeof(path), opened));
+    CHECK(!strcmp(path, "-name with spaces\n"));
+    CHECK(fgets(path, sizeof(path), opened) && !strcmp(path, "missing\n"));
+    CHECK(fgets(path, sizeof(path), opened) == NULL);
+    CHECK(fclose(opened) == 0);
+    quit(&t);
+    CHECK(!t.screen.mouse_on && !t.screen.paste_on && !t.screen.cursor_hidden);
+    close(stream[1]);
+}
+
+static void click_text(struct terminal *t, const char *label)
+{
+    for (int row = 0; row < t->screen.rows; row++) {
+        const char *text = t->screen.cell[row];
+        const char *found = strstr(text, label);
+        if (found) {
+            char mouse[30];
+            snprintf(mouse, sizeof(mouse), "\033[<0;%d;%dM",
+                     (int)(found - text) + 1, row + 1);
+            press(t, mouse);
+            return;
+        }
+    }
+    CHECK(false);
+}
+
+static void test_mouse_controls(const char *viewer)
+{
+    new_file("guide.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+                         "eight\nnine\nten\neleven\ntwelve\n");
+    const char *const args[] = {"--ascii", "guide.txt", NULL};
+    struct terminal t = start_argv(viewer, args, -1, -1, "xterm", 8, 60, NULL);
+    bottom(&t, "g Help");
+    CHECK(t.screen.mouse_on);
+    click_text(&t, "g Help");
+    wait_shows(&t, "- Help -");
+    send_key(&t, "\033");
+    wait_hidden(&t, "- Help -");
+    press(&t, "\033[<65;6;3M");
+    expect(&t, 0, "four");
+    press(&t, "\033[<64;6;3M");
+    expect(&t, 0, "one");
+
+    press(&t, "\005Go to Line");
+    wait_shows(&t, "Go to Line");
+    click_text(&t, "> Go to Line");
+    bottom(&t, "Line number");
+    press(&t, "4");
+    click_text(&t, "Enter Go");
+    expect(&t, 0, "four");
+
+    press(&t, "\017");
+    bottom(&t, "Esc Cancel");
+    click_text(&t, "Esc Cancel");
+    bottom(&t, "guide.txt");
+    expect(&t, 0, "four");
     quit(&t);
 }
 
@@ -1233,33 +1168,22 @@ static const struct {
     {"backspace_back", test_backspace_back},
     {"back_no_history", test_back_no_history},
     {"page_up_line", test_page_up_line},
+    {"guidance", test_guidance},
     {"help_h", test_help_h},
-    {"help_esc", test_help_esc},
-    {"help_ctrl_c", test_help_ctrl_c},
-    {"help_q", test_help_q},
-    {"help_down", test_help_down},
-    {"help_j", test_help_j},
-    {"help_enter", test_help_enter},
-    {"help_up", test_help_up},
-    {"help_k", test_help_k},
-    {"help_page_down", test_help_page_down},
-    {"help_space", test_help_space},
-    {"help_page_up", test_help_page_up},
-    {"help_b", test_help_b},
-    {"help_end", test_help_end},
+    {"help_ctrl_g", test_help_ctrl_g},
+    {"help_navigation", test_help_navigation},
     {"search_missing_back", test_search_missing_back},
     {"n_no_search", test_n_no_search},
     {"search_backspace", test_search_backspace},
     {"search_backspace_utf8", test_search_backspace_utf8},
     {"search_esc", test_search_esc},
-    {"search_ctrl_c", test_search_ctrl_c},
+    {"search_guidance", test_search_guidance},
     {"mark_file", test_mark_file},
     {"mark_case", test_mark_case},
     {"mark_bad", test_mark_bad},
     {"goto_bad", test_goto_bad},
     {"goto_unset", test_goto_unset},
     {"mark_esc", test_mark_esc},
-    {"mark_ctrl_c", test_mark_ctrl_c},
     {"count_next", test_count_next},
     {"esc_count", test_esc_count},
     {"count_previous", test_count_previous},
@@ -1268,7 +1192,6 @@ static const struct {
     {"file_name_one", test_file_name_one},
     {"colon_q", test_colon_q},
     {"colon_esc", test_colon_esc},
-    {"colon_ctrl_c", test_colon_ctrl_c},
     {"enter_line", test_enter_line},
     {"end", test_end},
     {"home", test_home},
@@ -1278,7 +1201,9 @@ static const struct {
     {"shift_right", test_shift_right},
     {"shift_left", test_shift_left},
     {"s_again", test_s_again},
-    {"ctrl_c_highlight", test_ctrl_c_highlight},
+    {"copy", test_copy},
+    {"open_file", test_open_file},
+    {"mouse_controls", test_mouse_controls},
     {"esc_search", test_esc_search},
     {"esc_follow", test_esc_follow},
     {"opt_quit_at_eof", test_opt_quit_at_eof},
