@@ -2,16 +2,17 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-26, with W25
+Updated: 2026-12-27, with W27
 
 STATE
 
+  0.4.21 on dev: VT07 closes P06 (W27). The independent review is in
+  reviews/R2-key-and-option-tests.md. make prove detects all 140
+  breaks, including five added in the review. The viewer is unchanged.
+
   0.4.20 on dev: VT06, options (W26). The 12 VT06 entries in
   tests/keys.lua each have their own test in tests/test-keys.c,
-  and make prove notices every break. Every entry in
-  tests/keys.lua now has a test or a bug record. The viewer is
-  unchanged. Not installed. VT07, the review, is next and is
-  not Muse's to do.
+  and make prove notices every break.
 
   0.4.19 on dev: VT05, moving and stopping (W25). The 12 VT05
   entries in tests/keys.lua each have their own test in
@@ -111,9 +112,8 @@ STATE
 
 NEXT
 
-  1. The first slice in plans/P06-tests-before-the-port.md whose Status
-     is todo. One slice per session. Read "Doing a slice" and "Rules"
-     there first. VT07 is not for Muse.
+  1. NB21, the Tamlinux 0.9 port to libtam's shared interface. Use the
+     P06 tests as the baseline and record intentional key changes.
   2. Check reader issues against 0.4.11, included in Tamlinux 0.8.7
      (Run).
   3. Later optional slices: man page, or additional
@@ -124,9 +124,6 @@ WAITING FOR FRED
   Nothing.
 
 WATCH OUT
-
-  The VT slices of P06 change tests only. Never edit src/, the test
-  helpers, tools/ or the Makefile in one; make check-slice refuses it.
 
   Redirected stdout stays a byte-for-byte copy unless -R/--render is
   explicitly passed, and redirected -R stays plain text (no SGR, no

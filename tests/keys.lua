@@ -7,9 +7,8 @@
 -- "find" and "replace" are one small break in src/pager.c (or in "file").
 -- "make prove" applies it to a temporary copy; the test must then fail.
 --
--- A slice adds only "test" (or "bug") to its own entries. It never changes
--- id, keys, does, slice, file, find or replace: tools/check-slice.lua compares
--- them with the committed list.
+-- VT01 through VT06 added only "test" or "bug" to their own entries.
+-- VT07 adds entries for behavior and breaks found in the review.
 return {
 
     -- Moving
@@ -455,6 +454,17 @@ return {
       slice = "VT03",
       find = "p->query_length--;",
       replace = "p->query_length -= 0;" },
+    { id = "search-backspace-utf8", keys = "Backspace after a UTF-8 character",
+      does = "Remove the whole character from the query",
+      test = "search_backspace_utf8",
+      slice = "VT07",
+      find = [[do {
+            p->query_length--;
+        } while (p->query_length &&
+                 (p->query[p->query_length] & 0xc0) == 0x80);]],
+      replace = [[if ((unsigned char)p->query[p->query_length - 1] >= 0x80)
+            return;
+        p->query_length--;]] },
     { id = "search-esc", keys = "Esc in a search",
       does = "Close the prompt without searching",
       test = "search_esc",
@@ -520,6 +530,12 @@ return {
       find = [[save_jump_mark(p);
     if (target.file]],
       replace = "if (target.file" },
+    { id = "mark-case", keys = "ma, mA, 'a, 'A",
+      does = "Lowercase and uppercase letters name separate marks",
+      test = "mark_case",
+      slice = "VT07",
+      find = "return 26 + (c - 'A');",
+      replace = "return c - 'A';" },
     { id = "mark-file", keys = "'<a-z>",
       does = "Go to a mark in another file",
       test = "mark_file",
@@ -599,6 +615,17 @@ return {
         if (p->file_index >= p->cli_file_count || count]],
       replace = [[size_t step = 1;
         if (p->file_index >= p->cli_file_count || count]] },
+    { id = "esc-count", keys = "Esc after a count",
+      does = "Clear the count before the next command",
+      test = "esc_count",
+      slice = "VT07",
+      find = [[p->message = NULL; // such as an external link's "Press again"
+        }
+        p->count = 0;]],
+      replace = [[p->message = NULL; // such as an external link's "Press again"
+        }
+        if (ctrl_c)
+            p->count = 0;]] },
     { id = "count-previous", keys = "N:p",
       does = "Go N files back",
       test = "count_previous",
@@ -834,6 +861,14 @@ return {
       file = "src/main.c",
       find = [[!strcmp(arg, "--color=never")]],
       replace = [[!strcmp(arg, "--color=nevex")]] },
+    { id = "opt-color-never-overrides", keys = "--color=always --color=never",
+      does = "Turn off color enabled by an earlier option",
+      test = "opt_color_never",
+      slice = "VT07",
+      file = "src/main.c",
+      find = "opts.color_mode = VIEW_COLOR_NEVER;",
+      replace = [[if (!strcmp(arg, "--no-color"))
+                opts.color_mode = VIEW_COLOR_NEVER;]] },
     { id = "opt-hyperlinks", keys = "--hyperlinks",
       does = "Terminal links even when the output is not a terminal",
       test = "cli",
@@ -868,6 +903,14 @@ return {
       file = "src/main.c",
       find = [[!strcmp(arg, "--hyperlinks=never")]],
       replace = [[!strcmp(arg, "--hyperlinks=nevex")]] },
+    { id = "opt-hyperlinks-never-overrides", keys = "--hyperlinks=always --hyperlinks=never",
+      does = "Turn off hyperlinks enabled by an earlier option",
+      test = "opt_hyperlinks_never",
+      slice = "VT07",
+      file = "src/main.c",
+      find = "opts.hyperlinks_mode = VIEW_HYPERLINKS_NEVER;",
+      replace = [[if (!strcmp(arg, "--no-hyperlinks"))
+                opts.hyperlinks_mode = VIEW_HYPERLINKS_NEVER;]] },
     { id = "opt-help", keys = "--help",
       does = "Print the usage and stop",
       test = "cli",

@@ -1,0 +1,34 @@
+W27 VT07 INDEPENDENT TEST REVIEW
+
+Date: 2026-12-27
+AI harness: Codex CLI 0.180.0
+AI model: gpt-6.2-sol
+Commits: the VT07 commit adding this record
+Continues: W26
+
+GUIDANCE
+
+  Fred: "Do the next work slice for tam-view."
+  Fred: "Implement the plan."
+
+DONE
+
+  - Reviewed the key catalog against the pager and CLI and closed P06
+    at 0.4.21. Findings are in reviews/R2-key-and-option-tests.md.
+  - Added five breaks for UTF-8 Backspace, case-sensitive marks,
+    Esc with a pending count and both =never overrides. Each temporary
+    viewer passed smoke and failed its targeted test at the expected
+    assertion. The normal viewer passed all five tests.
+  - Tightened checks for N without an earlier search, cross-file mark
+    position and the filename-only :f message.
+  - make test and make sanitize passed with 77 key tests. make prove
+    detected all 140 breaks. The viewer source and test harness stayed
+    fixed. The work used local builds.
+
+FAILED
+
+  Nothing remains.
+
+HANDOFF
+
+  P06 is complete. NB21 can use this suite as the pre-port baseline.

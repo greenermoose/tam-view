@@ -467,9 +467,12 @@ static void test_n_no_search(const char *viewer)
     press(&t, "n");
     bottom(&t, "No previous search");
     expect(&t, 0, "one");
+    press(&t, "j");
+    expect(&t, 0, "two");
+    CHECK(!shows(&t, "No previous search"));
     press(&t, "N");
     bottom(&t, "No previous search");
-    expect(&t, 0, "one");
+    expect(&t, 0, "two");
     quit(&t);
 }
 
@@ -481,6 +484,21 @@ static void test_search_backspace(const char *viewer)
     CHECK(!shows(&t, "eight needle"));
     press(&t, "/needlex");
     press(&t, "\177");
+    press(&t, "\r");
+    CHECK(shows(&t, "eight needle"));
+    quit(&t);
+}
+
+/* U+0085 takes two UTF-8 bytes. The prompt displays it as '?' so the
+ * ASCII terminal harness can check that Backspace removed it. */
+static void test_search_backspace_utf8(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    CHECK(!shows(&t, "eight needle"));
+    press(&t, "/needle\xc2\x85");
+    bottom(&t, "/needle?");
+    press(&t, "\177");
+    expect(&t, t.screen.rows - 1, "/needle ");
     press(&t, "\r");
     CHECK(shows(&t, "eight needle"));
     quit(&t);
@@ -536,7 +554,26 @@ static void test_mark_file(const char *viewer)
     expect(&t, 0, "b one");
     press(&t, "'a");
     bottom(&t, "a.txt");
-    CHECK(shows(&t, "a three"));
+    expect(&t, 0, "a three");
+    quit(&t);
+}
+
+/* Lowercase and uppercase mark names remember different positions. */
+static void test_mark_case(const char *viewer)
+{
+    struct terminal t = open_doc(viewer);
+    press(&t, "j");
+    expect(&t, 0, "two");
+    press(&t, "ma");
+    press(&t, "j");
+    expect(&t, 0, "three");
+    press(&t, "mA");
+    press(&t, "j");
+    expect(&t, 0, "four");
+    press(&t, "'a");
+    expect(&t, 0, "two");
+    press(&t, "'A");
+    expect(&t, 0, "three");
     quit(&t);
 }
 
@@ -651,6 +688,20 @@ static void test_count_next(const char *viewer)
     quit(&t);
 }
 
+/* Esc discards the count, so :n goes to the second file. */
+static void test_esc_count(const char *viewer)
+{
+    struct terminal t = open_three(viewer);
+    press(&t, "2");
+    expect(&t, t.screen.rows - 1, "2 ");
+    send_key(&t, "\033");
+    bottom(&t, "(file 1 of 3)");
+    press(&t, ":n");
+    expect(&t, 0, "beta one");
+    bottom(&t, "(file 2 of 3)");
+    quit(&t);
+}
+
 /* N:p goes N files back: 2:p from the third file lands on the first. */
 static void test_count_previous(const char *viewer)
 {
@@ -688,9 +739,7 @@ static void test_no_such_file(const char *viewer)
     quit(&t);
 }
 
-/* :f with only one file names it as the message. The break empties the
- * message, and an empty message still takes the bottom row, so the name
- * is gone even though the footer would have shown it. */
+/* :f with only one file shows its name alone in the message. */
 static void test_file_name_one(const char *viewer)
 {
     new_file("only.txt", "only one\nonly two\nonly three\nonly four\n"
@@ -698,8 +747,12 @@ static void test_file_name_one(const char *viewer)
                          "only nine\nonly ten\nonly eleven\nonly twelve\n");
     struct terminal t = OPEN(viewer, "only.txt");
     expect(&t, 0, "only one");
+    bottom(&t, " v" VIEW_VERSION);
     press(&t, ":f");
-    bottom(&t, "only.txt");
+    int row = t.screen.rows - 1;
+    expect(&t, row, "only.txt");
+    const char *after_name = t.screen.cell[row] + strlen("only.txt");
+    CHECK(strspn(after_name, " ") == strlen(after_name));
     expect(&t, 0, "only one");
     quit(&t);
 }
@@ -1076,12 +1129,13 @@ static void test_opt_no_color(const char *viewer)
     quit(&t);
 }
 
-/* --color=never is accepted and shows no color when piped. */
+/* --color=never overrides earlier color on redirected output. */
 static void test_opt_color_never(const char *viewer)
 {
     char out[8192];
     new_file("a.md", "# Heading\n\nSome **bold** text.\n");
-    const char *args[] = {"-R", "--ascii", "--color=never", "a.md", NULL};
+    const char *args[] = {"-R", "--ascii", "--color=always",
+                          "--color=never", "a.md", NULL};
     CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
     CHECK(strstr(out, "Heading"));
     CHECK(!strstr(out, "\033"));
@@ -1122,12 +1176,13 @@ static void test_opt_no_hyperlinks(const char *viewer)
     CHECK(!strstr(out, "\033]8;;"));
 }
 
-/* --hyperlinks=never is accepted and emits no OSC 8 links when piped. */
+/* --hyperlinks=never overrides earlier OSC 8 links on redirected output. */
 static void test_opt_hyperlinks_never(const char *viewer)
 {
     char out[8192];
     new_file("a.md", "# Heading\n\nSee [item](https://example.org).\n");
-    const char *args[] = {"-R", "--ascii", "--hyperlinks=never",
+    const char *args[] = {"-R", "--ascii", "--hyperlinks=always",
+                          "--hyperlinks=never",
                           "a.md", NULL};
     CHECK(piped_render(viewer, args, out, sizeof(out)) == 0);
     CHECK(strstr(out, "item"));
@@ -1195,15 +1250,18 @@ static const struct {
     {"search_missing_back", test_search_missing_back},
     {"n_no_search", test_n_no_search},
     {"search_backspace", test_search_backspace},
+    {"search_backspace_utf8", test_search_backspace_utf8},
     {"search_esc", test_search_esc},
     {"search_ctrl_c", test_search_ctrl_c},
     {"mark_file", test_mark_file},
+    {"mark_case", test_mark_case},
     {"mark_bad", test_mark_bad},
     {"goto_bad", test_goto_bad},
     {"goto_unset", test_goto_unset},
     {"mark_esc", test_mark_esc},
     {"mark_ctrl_c", test_mark_ctrl_c},
     {"count_next", test_count_next},
+    {"esc_count", test_esc_count},
     {"count_previous", test_count_previous},
     {"no_previous_file", test_no_previous_file},
     {"no_such_file", test_no_such_file},

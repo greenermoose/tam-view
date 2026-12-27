@@ -1,6 +1,6 @@
 # P06 · PH06 Test every key before the port
 
-**Status:** In progress. Setup done at 0.4.14. VT01 to VT07 are open.
+**Status:** Done 2026-12-27, 0.4.21. [VT07 review](../reviews/R2-key-and-option-tests.md).
 
 ## Goal
 
@@ -23,10 +23,10 @@ Muse can do VT01 to VT06. VT07 is a review by a different model.
 - `make prove` applies each break to a temporary copy and checks that the
   test fails there and passes on the real viewer. `make prove ONLY=<id>`
   does one entry.
-- `make check-slice SLICE=VT01` is the gate. It checks the rules below, then
-  runs every test.
+- `make check-slice SLICE=<slice>` checks the rules and runs the tests for
+  VT01 through VT06. VT07 runs the checks listed in its review entry.
 
-## Doing a slice
+## Doing a test-writing slice (VT01–VT06)
 
 1. Read `work/WHATNOW`, this plan, `tests/keys.lua`, `tests/test-keys.c` and
    the helpers at the end of `tests/pty-harness.h`.
@@ -51,11 +51,11 @@ Muse can do VT01 to VT06. VT07 is a review by a different model.
 6. Make one commit for the slice, with a message that starts with the slice,
    such as `VT01: `. Run `tam-work finish`. Do not install anything.
 
-## Rules
+## Rules for VT01–VT06
 
 - Change only `tests/keys.lua`, `tests/test-keys.c`, `VERSION`, `ROADMAP.md`,
-  this plan, `work/` and `bugs/`. Never change `src/`, the helpers, the older
-  tests, `tools/` or the `Makefile`, even to make a test pass.
+  this plan, `work/` and `bugs/`. Keep `src/`, the helpers, the older
+  tests, `tools/` and the `Makefile` fixed during all seven slices.
 - In `tests/keys.lua` add only `test` or `bug`, and only to your own slice.
 - In `tests/test-keys.c` only add lines. A slice may add its own helpers there.
 - Test what the key does: which text, line, file or link is shown. Leave out
@@ -144,15 +144,18 @@ Muse can do VT01 to VT06. VT07 is a review by a different model.
 
 ### VT07 — Review
 
-- **Status:** todo
+- **Status:** done 2026-12-27, 0.4.21
 - **Who:** an agent that is not Muse. Muse: do not do this slice. Tell Fred
   that VT01 to VT06 are done and that the review needs another model.
 - **Needs:** VT06
-- **Version:** next free
+- **Version:** 0.4.21
 - **Work:** compare `tests/keys.lua` with `handle_key`, its prompt handlers
   and the options in `src/main.c`, and add what is missing. Read each new test
   for checks that cannot fail or that accept wrong behavior. Try five breaks
   that are not in the list. Fix the tests; record bugs in the viewer.
+- **Result:** the [review](../reviews/R2-key-and-option-tests.md) adds five
+  breaks to the catalog and tightens three existing assertions. All 140
+  entries have a test that detects their break.
 - **Done when:** `make test`, `make prove` and `make sanitize` pass, the
   review is in `reviews/`, and this plan is closed.
 

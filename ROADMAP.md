@@ -3,8 +3,8 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.20` (branch `dev`)
-- **Progress:** PH01 to PH05 done; PH06 in progress
+- **Current version:** `0.4.21` (branch `dev`)
+- **Progress:** PH01 to PH06 done
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
 
@@ -17,7 +17,7 @@ viewer, written in C17 on top of `libtam`.
 | **PH03** | 0.3.0–0.3.1 | ANSI SGR styling, live regex search highlighting, and EOF wait default | [P03-styling-and-highlighting.md](plans/P03-styling-and-highlighting.md) | Done (2026-11-22) |
 | **PH04** | 0.4.0–0.4.6 | Link navigation, page overlap, `libtam-render` extraction, and `libtam` TTY/pause integration | [P04-link-navigation.md](plans/P04-link-navigation.md) | Done (2026-11-26) |
 | **PH05** | 0.4.2+ | Watch active named files by default as data is appended | [P05-watch-mode.md](plans/P05-watch-mode.md) | Done (2026-11-25) |
-| **PH06** | 0.4.14+ | A test for every key and option before the 0.9 port | [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md) | In progress |
+| **PH06** | 0.4.14–0.4.21 | A test for every key and option before the 0.9 port | [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md) | Done (2026-12-27) |
 
 ## Phases and milestones
 
@@ -59,7 +59,7 @@ viewer, written in C17 on top of `libtam`.
 | --- | --- | --- |
 | **0.4.2** | Watch named files by default in the interactive pager, keeping the tail visible when already at EOF | Done (2026-11-25) |
 
-### Phase PH06: Test every key before the port (0.4.14+) — [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md)
+### Phase PH06: Test every key before the port (0.4.14–0.4.21) — [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
@@ -70,6 +70,7 @@ viewer, written in C17 on top of `libtam`.
 | **0.4.18** | VT04: several files | Done (2026-12-26) |
 | **0.4.19** | VT05: moving and stopping | Done (2026-12-26) |
 | **0.4.20** | VT06: options | Done (2026-12-26) |
+| **0.4.21** | VT07: [independent test review](reviews/R2-key-and-option-tests.md) | Done (2026-12-27) |
 
 ## How a milestone is done
 
