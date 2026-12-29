@@ -358,6 +358,96 @@ static void test_attention_in_place(const char *viewer)
     CHECK(unlink(md) == 0);
 }
 
+static void test_docs(const char *viewer)
+{
+    char dir[] = "/tmp/tam-view-docs-XXXXXX";
+    CHECK(temp_folder(dir) != NULL);
+
+    const char *lua = getenv("LUA");
+    if (!lua || !*lua)
+        lua = "lua";
+    pid_t gen = fork();
+    CHECK(gen >= 0);
+    if (gen == 0) {
+        execlp(lua, lua, "tests/doc-fixtures.lua", dir, (char *)NULL);
+        _exit(127);
+    }
+    int st = 0;
+    CHECK(waitpid(gen, &st, 0) == gen && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+
+    char pdf[128], scan[128], bad_pdf[128], docx[128], empty_docx[128], bad_docx[128];
+    snprintf(pdf, sizeof(pdf), "%s/sample.pdf", dir);
+    snprintf(scan, sizeof(scan), "%s/image-only.pdf", dir);
+    snprintf(bad_pdf, sizeof(bad_pdf), "%s/damaged.pdf", dir);
+    snprintf(docx, sizeof(docx), "%s/sample.docx", dir);
+    snprintf(empty_docx, sizeof(empty_docx), "%s/empty.docx", dir);
+    snprintf(bad_docx, sizeof(bad_docx), "%s/damaged.docx", dir);
+
+    // Interactive console (TERM=linux) viewing with tam-glot available.
+    struct terminal t = start(viewer, pdf, -1, -1);
+    expect(&t, 0, "Hello from PDF");
+    CHECK(!contains(&t, 0, "%PDF-"));
+    // Pressing R still allows toggling raw view explicitly.
+    send_key(&t, "R");
+    expect(&t, 0, "%PDF-1.7");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+
+    t = start(viewer, docx, -1, -1);
+    expect(&t, 0, "Word Heading");
+    expect(&t, 1, "============");
+    send_key(&t, "\033[F");
+    expect(&t, 2, "Hello from Word document.");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+
+    // Image-only PDF and empty Word show a clear no-text notice.
+    t = start(viewer, scan, -1, -1);
+    expect(&t, 0, "No extractable text in this PDF document");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+
+    t = start(viewer, empty_docx, -1, -1);
+    expect(&t, 0, "No extractable text in this Word document");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+
+    // Damaged PDF and Word show a clear error notice instead of raw binary bytes.
+    t = start(viewer, bad_pdf, -1, -1);
+    expect(&t, 0, "Cannot read PDF document:");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+
+    t = start(viewer, bad_docx, -1, -1);
+    expect(&t, 0, "Cannot read Word document:");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+
+    // Missing tam-glot on PATH shows a clear notice in interactive mode.
+    const char *old_path = getenv("PATH");
+    char *saved_path = old_path ? strdup(old_path) : NULL;
+    CHECK(setenv("PATH", dir, 1) == 0);
+    t = start(viewer, pdf, -1, -1);
+    expect(&t, 0, "Cannot read PDF document: tam-glot is not");
+    send_key(&t, "q");
+    finish(&t, 0, 3);
+    close_terminal(&t);
+    if (saved_path) {
+        CHECK(setenv("PATH", saved_path, 1) == 0);
+        free(saved_path);
+    } else {
+        unsetenv("PATH");
+    }
+
+    remove_tree(dir);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -847,6 +937,7 @@ int main(int argc, char **argv)
         close_terminal(&t);
     }
     test_empty_compact(argv[1]);
+    test_docs(argv[1]);
     CHECK(unlink(path) == 0);
     puts("PTY: ok");
     return 0;

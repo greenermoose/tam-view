@@ -65,6 +65,92 @@ static int open_input(const char *path, const char **label_out)
     return fd;
 }
 
+static int render_non_interactive(struct tam_source *s, const char *label,
+                                  bool named, const struct view_options *opts,
+                                  bool force_render, bool *handled_error)
+{
+    *handled_error = false;
+    while (s->spool && !s->eof && s->size < 1024) {
+        if (tam_source_pump(s) < 0)
+            return -1;
+    }
+    if (s->spool && !s->eof && s->size >= 4 &&
+        tam_source_byte(s, 0) == 'P' && tam_source_byte(s, 1) == 'K' &&
+        tam_source_byte(s, 2) == 3 && tam_source_byte(s, 3) == 4) {
+        while (!s->eof && s->size < 65536) {
+            if (tam_source_pump(s) < 0)
+                return -1;
+        }
+    }
+    enum view_doc_kind doc_kind = view_doc_detect(label, s);
+    if (doc_kind != VIEW_DOC_NONE) {
+        char *md = NULL;
+        size_t md_len = 0;
+        char msg[320];
+        enum view_doc_status st = view_doc_extract(doc_kind, label, s, named,
+                                                   &md, &md_len,
+                                                   msg, sizeof(msg));
+        if (st == VIEW_DOC_EMPTY) {
+            size_t mlen = strlen(msg);
+            if (tam_write_all(STDOUT_FILENO, msg, mlen) < 0 ||
+                tam_write_all(STDOUT_FILENO, "\n", 1) < 0)
+                return -1;
+            return 0;
+        }
+        if (st != VIEW_DOC_OK) {
+            char safe[513];
+            tam_render_label(safe, sizeof(safe), 512, label);
+            fprintf(stderr, "tam-view: %s: %s\n", safe, msg);
+            *handled_error = true;
+            return -1;
+        }
+        struct tam_source rendered;
+        struct tam_render_styles styles = {0};
+        struct tam_render_links links = {0};
+        int rc = view_doc_render_buffer(md, md_len, true, 80, opts->ascii,
+                                        &rendered,
+                                        opts->color ? &styles : NULL,
+                                        opts->hyperlinks ? &links : NULL,
+                                        NULL);
+        free(md);
+        if (rc == 0) {
+            rc = tam_render_dump_styled(&rendered, 80,
+                                        opts->color ? &styles : NULL,
+                                        opts->hyperlinks ? &links : NULL,
+                                        opts->linux_vt, opts->hyperlinks);
+            tam_source_close(&rendered);
+        }
+        int err = errno;
+        tam_render_styles_free(&styles);
+        tam_render_links_free(&links);
+        errno = err;
+        return rc;
+    }
+
+    struct tam_source rendered;
+    struct tam_render_styles styles = {0};
+    struct tam_render_links links = {0};
+    int rc = tam_render_source(s, label, 80, opts->ascii, force_render,
+                               &rendered,
+                               opts->color ? &styles : NULL,
+                               opts->hyperlinks ? &links : NULL,
+                               NULL);
+    if (rc == 0) {
+        rc = tam_render_dump_styled(&rendered, 80,
+                                    opts->color ? &styles : NULL,
+                                    opts->hyperlinks ? &links : NULL,
+                                    opts->linux_vt, opts->hyperlinks);
+        tam_source_close(&rendered);
+    } else if (!force_render && errno == EINVAL) {
+        rc = tam_render_dump(s, 80);
+    }
+    int err = errno;
+    tam_render_styles_free(&styles);
+    tam_render_links_free(&links);
+    errno = err;
+    return rc;
+}
+
 int main(int argc, char **argv)
 {
     struct view_input *inputs = calloc((size_t)(argc > 1 ? argc : 1),
@@ -178,30 +264,16 @@ int main(int argc, char **argv)
                     status = diagnostic(label);
                     break;
                 }
-                struct tam_source rendered;
-                struct tam_render_styles styles = {0};
-                struct tam_render_links links = {0};
-                int rc = tam_render_source(&s, label, 80, opts.ascii,
-                                            true, &rendered,
-                                            opts.color ? &styles : NULL,
-                                            opts.hyperlinks ? &links : NULL,
-                                            NULL);
-                if (rc == 0) {
-                    rc = tam_render_dump_styled(&rendered, 80,
-                                          opts.color ? &styles : NULL,
-                                          opts.hyperlinks ? &links : NULL,
-                                          opts.linux_vt, opts.hyperlinks);
-                    tam_source_close(&rendered);
-                }
+                bool handled_error = false;
+                int rc = render_non_interactive(&s, label, inputs[i].named,
+                                                &opts, true, &handled_error);
                 int err = errno;
-                tam_render_styles_free(&styles);
-                tam_render_links_free(&links);
                 tam_source_close(&s);
                 if (fd != STDIN_FILENO)
                     close(fd);
                 if (rc < 0) {
                     errno = err;
-                    status = diagnostic(label);
+                    status = handled_error ? 1 : diagnostic(label);
                     break;
                 }
             } else if (copy(fd) < 0) {
@@ -263,30 +335,13 @@ int main(int argc, char **argv)
                 first_label = inputs[i].path;
                 break;
             }
+            bool handled_error = false;
             if (opts.mode != VIEW_MODE_RAW) {
-                struct tam_source rendered;
-                struct tam_render_styles styles = {0};
-                struct tam_render_links links = {0};
                 const char *lbl = i == 0 ? first_label : inputs[i].path;
-                int rc = tam_render_source(&s, lbl, 80, opts.ascii,
-                                            opts.mode == VIEW_MODE_RENDER,
-                                            &rendered,
-                                            opts.color ? &styles : NULL,
-                                            opts.hyperlinks ? &links : NULL,
-                                            NULL);
-                if (rc == 0) {
-                    result = tam_render_dump_styled(&rendered, 80,
-                                              opts.color ? &styles : NULL,
-                                              opts.hyperlinks ? &links : NULL,
-                                              opts.linux_vt, opts.hyperlinks);
-                    tam_source_close(&rendered);
-                } else if (errno == EINVAL) {
-                    result = tam_render_dump(&s, 80);
-                } else {
-                    result = -1;
-                }
-                tam_render_styles_free(&styles);
-                tam_render_links_free(&links);
+                result = render_non_interactive(&s, lbl, inputs[i].named,
+                                                &opts,
+                                                opts.mode == VIEW_MODE_RENDER,
+                                                &handled_error);
             } else {
                 result = tam_render_dump(&s, 80);
             }
@@ -296,6 +351,12 @@ int main(int argc, char **argv)
                 close(fd);
             errno = err;
             if (result < 0) {
+                if (handled_error) {
+                    if (input != STDIN_FILENO)
+                        close(input);
+                    free(inputs);
+                    return 1;
+                }
                 first_label = inputs[i].path;
                 break;
             }

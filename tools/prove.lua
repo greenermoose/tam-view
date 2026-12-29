@@ -78,7 +78,7 @@ local function prove(entry, work)
     if status ~= 0 then return "BAD", "the break does not compile:\n" .. text end
 
     local objects = {}
-    for _, name in ipairs({ "main", "watch", "pager", "interface" }) do
+    for _, name in ipairs({ "main", "watch", "pager", "interface", "doc" }) do
         objects[#objects + 1] = "src/" .. name .. ".c" == file and quote(base .. ".o")
             or quote(work .. "/" .. name .. ".o")
     end
@@ -145,7 +145,7 @@ local _, work = run("mktemp -d /tmp/tam-view-prove-XXXXXX")
 work = work:gsub("%s+$", "")
 assert(work:match("^/tmp/tam%-view%-prove%-%w+$"), "no temporary folder: " .. work)
 local ok, message = pcall(function()
-    for _, name in ipairs({ "main", "watch", "pager", "interface" }) do
+    for _, name in ipairs({ "main", "watch", "pager", "interface", "doc" }) do
         local status, text = compile("src/" .. name .. ".c", work .. "/" .. name .. ".o")
         assert(status == 0, text)
     end

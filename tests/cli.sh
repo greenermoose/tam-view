@@ -2,6 +2,7 @@
 set -eu
 bin=$(realpath "$1")
 expected=$2
+fixtures_script=$(realpath "$(dirname "$0")/doc-fixtures.lua")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
@@ -102,4 +103,60 @@ if "$bin" --invalid 2> error || "$bin" absent 2> error ||
    "$bin" . 2> error || "$bin" one two 2> error; then
     exit 1
 fi
+
+# PDF and Word (.docx) document extraction (requires tam-glot on PATH).
+"${LUA:-lua}" "$fixtures_script" "$scratch"
+
+# Redirected stdout without -R remains a byte-for-byte copy even for PDF/DOCX.
+"$bin" sample.pdf > pdf_raw
+cmp sample.pdf pdf_raw
+"$bin" sample.docx > docx_raw
+cmp sample.docx docx_raw
+
+if command -v tam-glot >/dev/null 2>&1; then
+    "$bin" -R --ascii sample.pdf > pdf_out
+    grep -F 'Hello from PDF' pdf_out >/dev/null
+    grep -F 'Second PDF line' pdf_out >/dev/null
+
+    "$bin" -R --ascii sample.docx > docx_out
+    grep -F 'Word Heading' docx_out >/dev/null
+    grep -F 'Hello from Word document.' docx_out >/dev/null
+
+    # Piped PDF and Word on stdin.
+    cat sample.pdf | "$bin" -R --ascii > pdf_stdin
+    grep -F 'Hello from PDF' pdf_stdin >/dev/null
+    cat sample.docx | "$bin" -R --ascii > docx_stdin
+    grep -F 'Word Heading' docx_stdin >/dev/null
+
+    # Image-only PDF and empty Word report no extractable text and exit 0.
+    "$bin" -R --ascii image-only.pdf > scan_out
+    grep -F 'No extractable text in this PDF document' scan_out >/dev/null
+    "$bin" -R --ascii empty.docx > empty_docx_out
+    grep -F 'No extractable text in this Word document' empty_docx_out >/dev/null
+
+    # Damaged PDF, damaged Word, and legacy .doc fail with a clear diagnostic.
+    status=0
+    "$bin" -R --ascii damaged.pdf > /dev/null 2> err_pdf || status=$?
+    test "$status" -eq 1
+    grep -F 'Cannot read PDF document:' err_pdf >/dev/null
+
+    status=0
+    "$bin" -R --ascii damaged.docx > /dev/null 2> err_docx || status=$?
+    test "$status" -eq 1
+    grep -F 'Cannot read Word document:' err_docx >/dev/null
+
+    status=0
+    "$bin" -R --ascii legacy.doc > /dev/null 2> err_doc || status=$?
+    test "$status" -eq 1
+    grep -F 'Legacy .doc Word format is not supported' err_doc >/dev/null
+fi
+
+# Behavior without tam-glot on PATH.
+empty_bin="$scratch/no-glot-bin"
+mkdir -p "$empty_bin"
+status=0
+PATH="$empty_bin" "$bin" -R --ascii sample.pdf > /dev/null 2> err_noglot || status=$?
+test "$status" -eq 1
+grep -F 'tam-glot is not installed' err_noglot >/dev/null
+
 printf 'CLI: ok\n'

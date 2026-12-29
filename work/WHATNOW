@@ -2,12 +2,20 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-27, with W28
+Updated: 2026-12-29, with W30
 
 STATE
 
+  0.4.24 on dev (W30): PDF and Word (.docx) text viewing on the console
+  and terminal via tam-glot + libtam-render. Detects PDF and Word files
+  by content or extension (named files and piped stdin), shows a clear
+  notice when a file holds no extractable text (image-only PDF or empty
+  .docx), and reports clear diagnostics for damaged files, legacy .doc,
+  or when tam-glot is not installed. make test, make sanitize, make
+  prove, and tam-idol key checks pass.
+
   0.4.23 on dev (W29): one footer layout, keys at the left and name and
-  version at the right. Not yet tried by Fred.
+  version at the right. Accepted on bosgame.
 
   0.4.22 on dev, shared interface (W28). Status, help, commands,
   prompts and mouse controls use libtam 0.47.1. Ctrl+O opens a path
@@ -120,8 +128,8 @@ STATE
 
 NEXT
 
-  1. Finish the shared-interface trial in tam-last, tam-balm and on
-     the kernel console. Then move to PDF and Word text.
+  1. Fred's daily-use trial of the file programs (including PDF and Word
+     text viewing on the console).
   2. Check reader issues against 0.4.11, included in Tamlinux 0.8.7
      (Run).
   3. Later optional slices: man page, or additional
@@ -129,8 +137,7 @@ NEXT
 
 WAITING FOR FRED
 
-  Try 0.4.22 with keyboard and mouse in tam-last and tam-balm, and
-  with keyboard on the kernel console.
+  Daily-use trial of the file programs once packaged.
 
 WATCH OUT
 

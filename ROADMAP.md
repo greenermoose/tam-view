@@ -3,7 +3,7 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.23` (branch `dev`)
+- **Current version:** `0.4.24` (branch `dev`)
 - **Progress:** PH01 to PH06 done
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
@@ -77,7 +77,16 @@ viewer, written in C17 on top of `libtam`.
 0.4.22 uses the shared status line, help, commands, prompts, and mouse
 controls from libtam 0.47.1. Open File returns to the same page after
 `tam-open` exits. The [key migration](keys/keybindings.md) records the
-changed shortcuts. Automated checks passed. The terminal trial is pending.
+changed shortcuts. 0.4.23 adopts the unified footer layout and passed the
+terminal trial.
+
+## PDF and Word text on the console
+
+0.4.24 detects PDF and Word (`.docx`) files (named or piped), extracts
+text as Markdown via `tam-glot`, and renders it through `libtam-render`
+with ASCII console fallback. Image-only, empty, damaged, legacy `.doc`,
+and missing-`tam-glot` cases report clear notices instead of raw binary
+bytes. Automated CLI, PTY (`TERM=linux`), and sanitizer checks passed.
 
 ## How a milestone is done
 

@@ -94,6 +94,12 @@ struct file_entry {
     struct tam_render_styles rendered_styles;
     struct tam_render_links rendered_links;
     enum tam_render_format rendered_format;
+    enum view_doc_kind doc_kind;
+    bool doc_checked;
+    bool doc_extracted;
+    bool doc_is_markdown;
+    char *doc_text;
+    size_t doc_text_len;
     bool has_rendered;
     bool render_stale;
     int rendered_width;
@@ -1113,15 +1119,25 @@ static void ensure_rendered(struct pager *p, struct file_entry *f)
             f->render_mode = false;
             f->force_render = false;
         } else if (p->opts.mode == VIEW_MODE_RENDER) {
+            if (f->source.spool && f->source.size == 0 && !f->source.eof)
+                return;
             f->render_inited = true;
             f->render_mode = true;
             f->force_render = true;
+            f->doc_kind = view_doc_detect(f->path, &f->source);
+            f->doc_checked = true;
         } else {
             if (f->source.spool && f->source.size == 0 && !f->source.eof)
                 return;
             f->render_inited = true;
-            enum tam_render_format fmt = tam_render_detect_format(f->path, &f->source, false);
-            f->render_mode = (fmt != TAM_RENDER_FORMAT_RAW);
+            f->doc_kind = view_doc_detect(f->path, &f->source);
+            f->doc_checked = true;
+            if (f->doc_kind != VIEW_DOC_NONE) {
+                f->render_mode = true;
+            } else {
+                enum tam_render_format fmt = tam_render_detect_format(f->path, &f->source, false);
+                f->render_mode = (fmt != TAM_RENDER_FORMAT_RAW);
+            }
             f->force_render = false;
         }
     }
@@ -1129,19 +1145,67 @@ static void ensure_rendered(struct pager *p, struct file_entry *f)
         return;
     if (f->source.spool && f->source.size == 0 && !f->source.eof)
         return;
+    if (!f->doc_checked) {
+        f->doc_kind = view_doc_detect(f->path, &f->source);
+        f->doc_checked = true;
+    }
+    if (f->doc_kind != VIEW_DOC_NONE && f->source.spool && !f->source.eof)
+        return;
     if (f->has_rendered && !f->render_stale && f->rendered_width == p->width &&
         (!f->source.spool || f->rendered_size == f->source.size))
         return;
     struct tam_source rendered;
     struct tam_render_styles styles = {0};
     struct tam_render_links links = {0};
-    enum tam_render_format format;
-    bool saved_eof = f->source.eof;
-    f->source.eof = true;
-    int rc = tam_render_source(&f->source, f->path, p->width, p->opts.ascii,
-                                f->force_render, &rendered, &styles, &links,
-                                &format);
-    f->source.eof = saved_eof;
+    enum tam_render_format format = TAM_RENDER_FORMAT_RAW;
+    int rc;
+    if (f->doc_kind != VIEW_DOC_NONE) {
+        if (!f->doc_extracted || f->render_stale) {
+            free(f->doc_text);
+            f->doc_text = NULL;
+            f->doc_text_len = 0;
+            f->doc_is_markdown = false;
+            char msg[320];
+            char *md = NULL;
+            size_t md_len = 0;
+            enum view_doc_status st = view_doc_extract(f->doc_kind, f->path,
+                                                       &f->source, f->named,
+                                                       &md, &md_len,
+                                                       msg, sizeof(msg));
+            if (st == VIEW_DOC_OK) {
+                f->doc_text = md;
+                f->doc_text_len = md_len;
+                f->doc_is_markdown = true;
+            } else {
+                size_t mlen = strlen(msg);
+                f->doc_text = malloc(mlen + 2);
+                if (f->doc_text) {
+                    memcpy(f->doc_text, msg, mlen);
+                    f->doc_text[mlen] = '\n';
+                    f->doc_text[mlen + 1] = '\0';
+                    f->doc_text_len = mlen + 1;
+                }
+                f->doc_is_markdown = false;
+            }
+            f->doc_extracted = true;
+        }
+        if (!f->doc_text) {
+            errno = ENOMEM;
+            rc = -1;
+        } else {
+            rc = view_doc_render_buffer(f->doc_text, f->doc_text_len,
+                                        f->doc_is_markdown, p->width,
+                                        p->opts.ascii, &rendered, &styles,
+                                        &links, &format);
+        }
+    } else {
+        bool saved_eof = f->source.eof;
+        f->source.eof = true;
+        rc = tam_render_source(&f->source, f->path, p->width, p->opts.ascii,
+                               f->force_render, &rendered, &styles, &links,
+                               &format);
+        f->source.eof = saved_eof;
+    }
     if (rc == 0) {
         if (f->has_rendered) {
             tam_source_close(&f->rendered);
@@ -2908,6 +2972,7 @@ cleanup:;
             tam_render_styles_free(&p.files[i].rendered_styles);
             tam_render_links_free(&p.files[i].rendered_links);
         }
+        free(p.files[i].doc_text);
         free(p.files[i].row_index);
         watch_close(&p.files[i].watch);
         if (p.files[i].opened)

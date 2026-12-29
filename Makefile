@@ -36,7 +36,7 @@ override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla
 # The document source, layout and renderers are libtam-render (libtam 0.13.0),
 # linked before libtam.
 LIBTAM ?= $(addprefix $(LIBTAM_PREFIX)/lib/,libtam-render.a libtam-tui.a libtam-actions.a libtam-keymap.a libtam.a)
-OBJECTS = $(addprefix $(BUILD)/,main.o watch.o pager.o interface.o)
+OBJECTS = $(addprefix $(BUILD)/,main.o watch.o pager.o interface.o doc.o)
 
 all:
 	+@$(RUN_SESSION) "tam-view: all" $(MAKE) --no-print-directory _all
@@ -79,7 +79,7 @@ test:
 
 _test:
 	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-pty $(BUILD)/test-keys
-	@$(RUN_STAGE) "PTY tests" $(BUILD)/test-pty $(BUILD)/quick/tam-view
+	@$(RUN_STAGE) "PTY tests" env LUA="$(LUA)" $(BUILD)/test-pty $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "Key tests" $(BUILD)/test-keys $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "CLI tests" env LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
 

@@ -22,6 +22,15 @@ view and keep the same text in view where possible. Use --no-watch to
 read a static snapshot taken when each file is first opened. Watch
 mode leaves piped input and redirected output behavior as before.
 
+PDF and Word (.docx) files are detected by content or extension and
+converted to Markdown through tam-glot (if installed on PATH), then
+rendered through libtam-render for the console or terminal. When a PDF
+or Word file contains no extractable text (such as a scanned image-only
+PDF), tam-view displays a clear notice instead of raw bytes. When a
+file is damaged, uses legacy binary .doc format, or tam-glot is not
+installed, tam-view displays a clear diagnostic instead of raw binary
+output; pass -r/--raw or press R in the pager to inspect raw bytes.
+
 Follows the Tamlinux keybinding standard. See keys/keybindings.md.
 
 

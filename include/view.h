@@ -61,6 +61,31 @@ struct view_options {
     bool no_watch;
 };
 
+enum view_doc_kind {
+    VIEW_DOC_NONE = 0,
+    VIEW_DOC_PDF,
+    VIEW_DOC_DOCX,
+    VIEW_DOC_LEGACY_DOC
+};
+
+enum view_doc_status {
+    VIEW_DOC_OK = 0,
+    VIEW_DOC_EMPTY,
+    VIEW_DOC_UNAVAILABLE,
+    VIEW_DOC_ERROR
+};
+
+enum view_doc_kind view_doc_detect(const char *path, struct tam_source *s);
+enum view_doc_status view_doc_extract(enum view_doc_kind kind, const char *path,
+                                      struct tam_source *s, bool named,
+                                      char **out_md, size_t *out_len,
+                                      char *msg, size_t msg_cap);
+int view_doc_render_buffer(const char *text, size_t len, bool is_markdown,
+                           int width, bool ascii, struct tam_source *out,
+                           struct tam_render_styles *styles,
+                           struct tam_render_links *links,
+                           enum tam_render_format *fmt_out);
+
 int view_interactive(const struct view_input *inputs, size_t count, int tty,
                      struct view_options opts);
 

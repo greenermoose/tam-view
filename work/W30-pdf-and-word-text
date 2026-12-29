@@ -1,0 +1,36 @@
+W30   PDF and Word text on the console (0.4.24)
+
+Date: 2026-12-29
+Branch: dev
+Version: 0.4.24
+AI harness: Antigravity CLI
+AI model: Gemini Neon (Medium)
+
+GUIDANCE
+
+  "Do the next work slice toward Tamlinux 0.9.4" (NB23: PDF and Word text
+  on the console in tam-view, proving K100).
+
+DONE
+
+  - Added src/doc.c and declared its helpers in include/view.h to detect
+    PDF, Word (.docx), and legacy binary .doc files by content magic or
+    extension (for both named files and piped stdin), extract text as
+    Markdown through tam-glot via libtam's timeout-bounded tam_exec_opts(),
+    and render through libtam-render.
+  - Wired document extraction into src/pager.c (caching extracted text
+    across terminal resizes and re-extracting on watch reloads) and
+    src/main.c (non-interactive -R/--render and TERM=dumb paths).
+    Redirected stdout without -R remains a byte-for-byte copy; -r/--raw
+    and pressing R still allow inspecting raw bytes.
+  - Clear notices replace raw binary output for image-only PDFs and empty
+    Word documents ("No extractable text..."), damaged PDF/Word files,
+    legacy binary .doc files, and when tam-glot is not installed on PATH.
+  - Added pure-Lua 5.5 fixture generator tests/doc-fixtures.lua and
+    expanded tests/cli.sh and tests/test-pty.c (under TERM=linux) to test
+    valid PDF, valid Word, piped stdin, image-only PDF, empty Word,
+    damaged PDF/Word, legacy .doc, raw-mode toggle, and missing tam-glot.
+  - Updated Makefile, tools/prove.lua, README, ROADMAP.md, VERSION
+    (0.4.24), and work/WHATNOW.
+  - Verified with make test, make sanitize (ASan/UBSan), make prove
+    ONLY=down, and tam-idol check-keys.lua.
