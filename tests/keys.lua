@@ -9,7 +9,8 @@
 -- "make prove" applies it to a temporary copy; the test must then fail.
 --
 -- VT01 through VT06 added only "test" or "bug" to their own entries.
--- VT07 adds entries for behavior and breaks found in the review.
+-- VT07 adds entries for behavior and breaks found in the review, and 0.5.0
+-- those for choosing between text and a window.
 return {
 
     -- Moving
@@ -781,4 +782,28 @@ return {
       file = "src/main.c",
       find = [[bool is_dumb = !term || !strcmp(term, "dumb");]],
       replace = "bool is_dumb = !term;" },
+    { id = "window-default", keys = "typed in tam-last, on the desktop",
+      does = "Open a window, or use text when none can open",
+      test = "window_default",
+      file = "src/main.c",
+      find = "if (ui == TAM_UI_GUI) {",
+      replace = "if (ui == TAM_UI_GUI && ask != TAM_UI_AUTO) {" },
+    { id = "opt-tui", keys = "--tui",
+      does = "Use text in the terminal",
+      test = "opt_tui",
+      file = "src/main.c",
+      find = "tam_ui_option(arg, &ask)) {",
+      replace = [[(!strcmp(arg, "--tui") || tam_ui_option(arg, &ask))) {]] },
+    { id = "opt-gui", keys = "--gui",
+      does = "Open a window from any terminal, or fail without one",
+      test = "opt_gui",
+      file = "src/main.c",
+      find = "tam_ui_option(arg, &ask)) {",
+      replace = [[(!strcmp(arg, "--gui") || tam_ui_option(arg, &ask))) {]] },
+    { id = "interface-setting", keys = "tam-view = tui in interface.ini",
+      does = "Use text unless --gui asks for a window",
+      test = "interface_setting",
+      file = "src/main.c",
+      find = [[.program = "tam-view",]],
+      replace = [[.program = "tam-other",]] },
 }

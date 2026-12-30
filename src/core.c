@@ -36,11 +36,22 @@ off_t view_line_start(struct tam_source *s, off_t p)
     return p;
 }
 
+static int row_next(struct view *p, struct tam_position row,
+                    struct tam_position *next)
+{
+    if (p->layout)
+        return p->layout->next(p->layout->data, row, next);
+    return tam_render_row_h(p->source, row, p->width, p->h_offset, p->chop,
+                            NULL, next);
+}
+
 // Walk only the physical lines needed for this movement. For a wrapped
 // line, a ring keeps the last requested row starts in bounded memory.
 int view_back(struct view *p, struct tam_position end, int count,
                 struct tam_position *out)
 {
+    if (p->layout && count > 0)
+        return p->layout->back(p->layout->data, end, count, out);
     struct tam_position starts[MAX_ROWS];
     while ((end.byte || end.tab_left) && count > 0) {
         off_t offset = view_line_start(p->source, end.byte);
@@ -57,8 +68,7 @@ int view_back(struct view *p, struct tam_position end, int count,
         int saved = 0;
         while (tam_position_compare(row, end) < 0) {
             struct tam_position next;
-            int result = tam_render_row_h(p->source, row, p->width,
-                                    p->h_offset, p->chop, NULL, &next);
+            int result = row_next(p, row, &next);
             if (result == TAM_RENDER_ERROR)
                 return -1;
             if (result != TAM_RENDER_ROW)
@@ -80,8 +90,18 @@ int view_back(struct view *p, struct tam_position end, int count,
     return 0;
 }
 
+/* The first row of a screen that ends at end. */
+static int page_back(struct view *p, struct tam_position end,
+                     struct tam_position *out)
+{
+    return p->layout ? p->layout->back(p->layout->data, end, 0, out)
+                     : view_back(p, end, p->height, out);
+}
+
 static int align(struct view *p, struct tam_position target, struct tam_position *out)
 {
+    if (p->layout)
+        return p->layout->align(p->layout->data, target, out);
     off_t offset = view_line_start(p->source, target.byte);
     if (offset < 0)
         return -1;
@@ -92,8 +112,7 @@ static int align(struct view *p, struct tam_position target, struct tam_position
     }
     while (tam_position_compare(row, target) < 0) {
         struct tam_position next;
-        int result = tam_render_row_h(p->source, row, p->width,
-                                p->h_offset, p->chop, NULL, &next);
+        int result = row_next(p, row, &next);
         if (result == TAM_RENDER_ERROR)
             return -1;
         if (result != TAM_RENDER_ROW || tam_position_compare(next, target) > 0)
@@ -108,6 +127,24 @@ static int page_overlap(const struct view *p)
 {
     unsigned long limit = (unsigned long)(p->height - 1);
     return (int)(p->opts.page_overlap < limit ? p->opts.page_overlap : limit);
+}
+
+static int page_up(struct view *p)
+{
+    int overlap = page_overlap(p);
+    if (!p->layout)
+        return view_back(p, p->top, p->height - overlap, &p->top);
+    // Rows differ in height, so fill the screen above the rows to repeat.
+    struct tam_position end = p->top, up;
+    for (int i = 0; i < overlap; i++)
+        if (row_next(p, end, &end) != TAM_RENDER_ROW)
+            break;
+    if (page_back(p, end, &up) < 0)
+        return -1;
+    if (tam_position_compare(up, p->top) >= 0)
+        return view_back(p, p->top, 1, &p->top);
+    p->top = up;
+    return 0;
 }
 
 static int read_logical_line(struct view *p, off_t start,
@@ -165,13 +202,27 @@ static void invalidate_row_index(struct file_entry *f)
     f->row_index_valid = false;
 }
 
+/* The next line of the text, whatever its rows. */
+static int line_next(struct tam_source *s, struct tam_position line,
+                     struct tam_position *next)
+{
+    off_t at = line.byte;
+    int b;
+    while ((b = tam_source_byte(s, at)) >= 0 && b != '\n')
+        at++;
+    if (b == TAM_RENDER_ERROR || (b < 0 && at == line.byte))
+        return b;
+    *next = (struct tam_position){.byte = b < 0 ? at : at + 1};
+    return TAM_RENDER_ROW;
+}
+
 static void ensure_row_index(struct view *p)
 {
     struct file_entry *cur = &p->files[p->file_index];
     if (cur->row_index_valid &&
-        cur->row_index_width == p->width &&
-        cur->row_index_h_offset == p->h_offset &&
-        cur->row_index_chop == p->chop &&
+        (p->layout || (cur->row_index_width == p->width &&
+                       cur->row_index_h_offset == p->h_offset &&
+                       cur->row_index_chop == p->chop)) &&
         cur->row_index_render == cur->render_mode) {
         return;
     }
@@ -186,8 +237,7 @@ static void ensure_row_index(struct view *p)
     struct tam_position pos = {0};
     for (;;) {
         struct tam_position next;
-        int r = tam_render_row_h(p->source, pos, p->width, p->h_offset, p->chop,
-                           NULL, &next);
+        int r = p->layout ? line_next(p->source, pos, &next) : row_next(p, pos, &next);
         if (r == TAM_RENDER_EOF)
             break;
         if (r != TAM_RENDER_ROW)
@@ -217,22 +267,19 @@ static size_t row_index_lookup(const struct file_entry *cur, struct tam_position
     size_t lo = 0, hi = cur->row_count;
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
-        if (tam_position_compare(cur->row_index[mid], pos) < 0)
+        if (tam_position_compare(cur->row_index[mid], pos) <= 0)
             lo = mid + 1;
         else
             hi = mid;
     }
-    if (lo < cur->row_count)
-        return lo + 1;
-    return cur->row_count;
+    return lo;
 }
 
 static bool row_byte_range(struct view *p, struct tam_position row,
                            off_t *start_out, off_t *end_out)
 {
     struct tam_position next;
-    if (tam_render_row_h(p->source, row, p->width, p->h_offset, p->chop,
-                   NULL, &next) != TAM_RENDER_ROW)
+    if (row_next(p, row, &next) != TAM_RENDER_ROW)
         return false;
     *start_out = row.byte;
     *end_out = next.byte;
@@ -339,11 +386,9 @@ static void restore_link_on_attn(struct view *p, ssize_t previous_link)
     }
 }
 
-void view_status(struct view *p, int page_state)
+const char *view_notice(struct view *p, int page_state)
 {
     const char *message = p->message;
-    char text[SEARCH_SIZE + 80];
-    p->status_version = false;
     if (p->prompt == PROMPT_MARK_SET) {
         message = "mark: ";
     } else if (p->prompt == PROMPT_MARK_GOTO) {
@@ -359,11 +404,45 @@ void view_status(struct view *p, int page_state)
     } else if (!message && (page_state == TAM_RENDER_WAIT || p->job != JOB_IDLE)) {
         message = "Waiting for input... (q quits)";
     } else if (!message && p->count) {
-        snprintf(text, sizeof(text), "%ju", (uintmax_t)p->count);
-        message = text;
-    } else if (!message) {
-        struct file_entry *cur = &p->files[p->file_index];
-        ensure_row_index(p);
+        snprintf(p->status_left, sizeof(p->status_left), "%ju", (uintmax_t)p->count);
+        message = p->status_left;
+    }
+    return message;
+}
+
+void view_where(struct view *p, struct view_place *out)
+{
+    struct file_entry *cur = &p->files[p->file_index];
+    *out = (struct view_place){0};
+    ensure_row_index(p);
+    out->known = cur->row_index_valid;
+    if (out->known) {
+        out->total = cur->row_count;
+        if (p->next.count > 0 && out->total > 0) {
+            out->top = row_index_lookup(cur, p->next.rows[0]);
+            out->bottom = row_index_lookup(cur, p->next.rows[p->next.count - 1]);
+            out->line = row_index_lookup(cur, p->attn);
+        }
+    } else if (p->next.count > 0) {
+        out->top = 1;
+        out->bottom = (size_t)p->next.count;
+        out->line = 1;
+        for (int i = 0; i < p->next.count; i++) {
+            if (tam_position_equal(p->next.rows[i], p->attn)) {
+                out->line = (size_t)i + 1;
+                break;
+            }
+        }
+    }
+}
+
+void view_status(struct view *p, int page_state)
+{
+    const char *message = view_notice(p, page_state);
+    p->status_version = message == NULL;
+    if (!message) {
+        struct view_place at;
+        view_where(p, &at);
 
         char label_buf[SEARCH_SIZE + 64];
         if (p->cli_file_count > 1 && p->file_index < p->cli_file_count) {
@@ -371,31 +450,6 @@ void view_status(struct view *p, int page_state)
                      p->file_index + 1, p->cli_file_count, p->label);
         } else {
             snprintf(label_buf, sizeof(label_buf), "%s", p->label);
-        }
-
-        size_t top_line = 0, bot_line = 0, attn_line = 0, total_lines = 0;
-        bool total_known = cur->row_index_valid;
-        if (total_known) {
-            total_lines = cur->row_count;
-            if (p->next.count > 0 && total_lines > 0) {
-                top_line = row_index_lookup(cur, p->next.rows[0]);
-                bot_line = top_line + (size_t)p->next.count - 1;
-                if (bot_line > total_lines)
-                    bot_line = total_lines;
-                attn_line = row_index_lookup(cur, p->attn);
-                if (attn_line == 0)
-                    attn_line = top_line;
-            }
-        } else if (p->next.count > 0) {
-            top_line = 1;
-            bot_line = (size_t)p->next.count;
-            attn_line = 1;
-            for (int i = 0; i < p->next.count; i++) {
-                if (tam_position_equal(p->next.rows[i], p->attn)) {
-                    attn_line = (size_t)i + 1;
-                    break;
-                }
-            }
         }
 
         const struct tam_render_links *lk = view_links(p);
@@ -407,20 +461,37 @@ void view_status(struct view *p, int page_state)
         tam_pager_footer_t footer = {
             .label = label_buf,
             .has_attn = view_has_attention(p),
-            .attn_line = attn_line,
-            .top_line = top_line,
-            .bot_line = bot_line,
-            .total_lines = total_lines,
-            .total_known = total_known,
+            .attn_line = at.line,
+            .top_line = at.top,
+            .bot_line = at.bottom,
+            .total_lines = at.total,
+            .total_known = at.known,
             .link_hint = hint
         };
         tam_pager_format_footer(p->status_left, sizeof(p->status_left),
                                 p->width > 12 ? p->width - 11 : p->width,
                                 &footer);
-        p->status_version = true;
         return;
     }
-    snprintf(p->status_left, sizeof(p->status_left), "%s", message);
+    if (message != p->status_left)
+        snprintf(p->status_left, sizeof(p->status_left), "%s", message);
+}
+
+/* Note the text of the line at start. False for a blank one. */
+static bool capture_line(struct view *p, off_t start, struct viewport_anchor *anchor)
+{
+    size_t length = 0;
+    bool text = false;
+    for (; length < sizeof(anchor->text); length++) {
+        int b = tam_source_byte(p->source, start + (off_t)length);
+        if (b < 0 || b == '\n')
+            break;
+        anchor->text[length] = (unsigned char)b;
+        text |= b != ' ' && b != '\t' && b != '\r';
+    }
+    anchor->line_byte = start;
+    anchor->length = length;
+    return text;
 }
 
 void view_capture(struct view *p)
@@ -428,36 +499,36 @@ void view_capture(struct view *p)
     struct file_entry *file = &p->files[p->file_index];
     struct viewport_anchor *anchor = &file->anchor;
     *anchor = (struct viewport_anchor){0};
+    file->attn_anchor = *anchor;
     if (p->next.count == 0)
         return;
     // The footer already indexes ordinary pages. Keep tail updates
     // on large raw logs from indexing everything just to save an anchor.
     if (file->render_mode || tam_source_size(p->source) <= TAM_SOURCE_BLOCK)
         ensure_row_index(p);
-    anchor->display_line = row_index_lookup(file, p->next.rows[0]);
+    size_t display_line = row_index_lookup(file, p->next.rows[0]);
+    anchor->display_line = display_line;
+    if (p->layout) {
+        off_t start = view_line_start(p->source, p->attn.byte);
+        if (start >= 0 && capture_line(p, start, &file->attn_anchor))
+            file->attn_anchor.row_offset = p->attn.byte - start;
+        else
+            file->attn_anchor.length = 0;
+        file->attn_anchor.display_line = row_index_lookup(file, p->attn);
+    }
     off_t previous = -1;
     for (int row = 0; row < p->next.count; row++) {
         off_t start = view_line_start(p->source, p->next.rows[row].byte);
         if (start < 0 || start == previous)
             continue;
         previous = start;
-        size_t length = 0;
-        bool text = false;
-        for (; length < sizeof(anchor->text); length++) {
-            int b = tam_source_byte(p->source, start + (off_t)length);
-            if (b < 0 || b == '\n')
-                break;
-            anchor->text[length] = (unsigned char)b;
-            text |= b != ' ' && b != '\t' && b != '\r';
-        }
-        if (text) {
-            anchor->line_byte = start;
+        if (capture_line(p, start, anchor)) {
             anchor->row_offset = p->next.rows[row].byte - start;
-            anchor->length = length;
             anchor->rows_above = row;
             return;
         }
     }
+    *anchor = (struct viewport_anchor){.display_line = display_line};
 }
 
 static void save_jump_mark(struct view *p)
@@ -486,6 +557,13 @@ static struct tam_source *active_source(struct file_entry *f)
     return (f->render_mode && f->has_rendered) ? &f->rendered : &f->source;
 }
 
+static void use_source(struct view *p, struct file_entry *f)
+{
+    p->source = active_source(f);
+    if (p->layout)
+        p->layout->source(p->layout->data);
+}
+
 static int pump_ready_source(struct tam_source *s)
 {
     while (s->spool && !s->eof) {
@@ -501,6 +579,15 @@ static int pump_ready_source(struct tam_source *s)
             return -1;
     }
     return 0;
+}
+
+static bool same_at_any_width(const struct tam_render_blocks *blocks)
+{
+    for (size_t i = 0; i < blocks->count; i++)
+        if (blocks->items[i].kind == TAM_RENDER_BLOCK_TABLE ||
+            blocks->items[i].kind == TAM_RENDER_BLOCK_RULE)
+            return false;
+    return true;
 }
 
 static void ensure_rendered(struct view *p, struct file_entry *f)
@@ -547,12 +634,14 @@ static void ensure_rendered(struct view *p, struct file_entry *f)
     }
     if (f->doc_kind != VIEW_DOC_NONE && f->source.spool && !f->source.eof)
         return;
-    if (f->has_rendered && !f->render_stale && f->rendered_width == p->width &&
+    if (f->has_rendered && !f->render_stale &&
+        (f->any_width || f->rendered_width == p->width) &&
         (!f->source.spool || f->rendered_size == f->source.size))
         return;
     struct tam_source rendered;
     struct tam_render_styles styles = {0};
     struct tam_render_links links = {0};
+    struct tam_render_blocks blocks = {0};
     enum tam_render_format format = TAM_RENDER_FORMAT_RAW;
     int rc;
     if (f->doc_kind != VIEW_DOC_NONE) {
@@ -592,14 +681,19 @@ static void ensure_rendered(struct view *p, struct file_entry *f)
             rc = view_doc_render_buffer(f->doc_text, f->doc_text_len,
                                         f->doc_is_markdown, p->width,
                                         p->opts.ascii, &rendered, &styles,
-                                        &links, &format);
+                                        &links, p->layout ? &blocks : NULL,
+                                        &format);
         }
     } else {
         bool saved_eof = f->source.eof;
         f->source.eof = true;
-        rc = tam_render_source(&f->source, f->path, p->width, p->opts.ascii,
-                               f->force_render, &rendered, &styles, &links,
-                               &format);
+        rc = p->layout
+             ? tam_render_source_reader(&f->source, f->path, p->width,
+                                        f->force_render, &rendered, &styles,
+                                        &links, &blocks, &format)
+             : tam_render_source(&f->source, f->path, p->width, p->opts.ascii,
+                                 f->force_render, &rendered, &styles, &links,
+                                 &format);
         f->source.eof = saved_eof;
     }
     if (rc == 0) {
@@ -607,10 +701,14 @@ static void ensure_rendered(struct view *p, struct file_entry *f)
             tam_source_close(&f->rendered);
             tam_render_styles_free(&f->rendered_styles);
             tam_render_links_free(&f->rendered_links);
+            tam_render_blocks_free(&f->rendered_blocks);
         }
         f->rendered = rendered;
         f->rendered_styles = styles;
         f->rendered_links = links;
+        f->rendered_blocks = blocks;
+        f->any_width = p->layout && same_at_any_width(&blocks);
+        f->render_count++;
         f->rendered_format = format;
         f->has_rendered = true;
         f->render_stale = false;
@@ -673,7 +771,7 @@ static int switch_file(struct view *p, size_t target)
     }
 
     p->file_index = target;
-    p->source = active_source(dst);
+    use_source(p, dst);
     p->top = dst->top;
     p->attn = dst->attn;
     p->h_offset = dst->h_offset;
@@ -689,7 +787,7 @@ static int switch_file(struct view *p, size_t target)
     if (view_watch(p, true) < 0)
         return -1;
     ensure_rendered(p, dst);
-    p->source = active_source(dst);
+    use_source(p, dst);
     if (align(p, p->top, &p->top) < 0)
         return -1;
     if (align(p, p->attn, &p->attn) < 0)
@@ -893,7 +991,7 @@ static int go_back(struct view *p)
         cur->render_mode = e.render_mode;
         if (cur->render_mode)
             ensure_rendered(p, cur);
-        p->source = active_source(cur);
+        use_source(p, cur);
         invalidate_row_index(cur);
     }
     p->top = e.top;
@@ -914,8 +1012,7 @@ static int move_attn_down(struct view *p)
         return 0;
     }
     struct tam_position next;
-    int r = tam_render_row_h(p->source, p->attn, p->width, p->h_offset, p->chop,
-                       NULL, &next);
+    int r = row_next(p, p->attn, &next);
     if (r != TAM_RENDER_ROW)
         return r == TAM_RENDER_ERROR ? -1 : 0;
     if (next.tab_left == 0) {
@@ -936,9 +1033,13 @@ static int move_attn_down(struct view *p)
         }
     }
     if (!in_view) {
-        struct tam_position new_top;
-        if (tam_render_row_h(p->source, p->top, p->width, p->h_offset, p->chop,
-                       NULL, &new_top) == TAM_RENDER_ROW) {
+        struct tam_position new_top, end;
+        if (p->layout) {
+            // Show the whole row, which may be taller than the ones above.
+            if (row_next(p, p->attn, &end) == TAM_RENDER_ROW &&
+                page_back(p, end, &p->top) < 0)
+                return -1;
+        } else if (row_next(p, p->top, &new_top) == TAM_RENDER_ROW) {
             p->top = new_top;
         }
     }
@@ -1234,7 +1335,7 @@ static int last_page(struct view *p, struct tam_position end)
     p->job = JOB_IDLE;
     p->dirty = true;
     p->files[p->file_index].page_top_valid = false;
-    if (view_back(p, end, p->height, &p->top) < 0)
+    if (page_back(p, end, &p->top) < 0)
         return -1;
     if (view_has_attention(p)) {
         if (view_back(p, end, 1, &p->attn) < 0)
@@ -1290,36 +1391,38 @@ static off_t find_anchor(struct tam_source *source,
     return best;
 }
 
-static int restore_viewport(struct view *p, const struct viewport_anchor *anchor)
+/* Find a row again. *row is where it was. */
+static int restore_row(struct view *p, const struct viewport_anchor *anchor,
+                       struct tam_position *row)
 {
     off_t size = tam_source_size(p->source);
     if (size < 0)
         return -1;
     if (size == 0) {
-        p->top = (struct tam_position){0};
+        *row = (struct tam_position){0};
         return 0;
     }
     off_t match = find_anchor(p->source, anchor, size);
     if (match >= 0) {
         off_t offset = anchor->row_offset < size - match ? anchor->row_offset : 0;
-        if (align(p, (struct tam_position){.byte = match + offset}, &p->top) < 0)
+        if (align(p, (struct tam_position){.byte = match + offset}, row) < 0)
             return -1;
-        return view_back(p, p->top, anchor->rows_above, &p->top);
+        return view_back(p, *row, anchor->rows_above, row);
     }
     if (anchor->display_line) {
         ensure_row_index(p);
         struct file_entry *file = &p->files[p->file_index];
         if (file->row_index_valid && file->row_count) {
-            size_t row = anchor->display_line < file->row_count
-                         ? anchor->display_line : file->row_count;
-            p->top = file->row_index[row - 1];
+            size_t line = anchor->display_line < file->row_count
+                          ? anchor->display_line : file->row_count;
+            *row = file->row_index[line - 1];
             return 0;
         }
     }
-    struct tam_position target = p->top;
+    struct tam_position target = *row;
     if (target.byte >= size)
         target = (struct tam_position){.byte = size - 1};
-    return align(p, target, &p->top);
+    return align(p, target, row);
 }
 
 int view_watch(struct view *p, bool switching)
@@ -1372,7 +1475,7 @@ int view_watch(struct view *p, bool switching)
     invalidate_row_index(file);
     p->message = NULL;
     ensure_rendered(p, file);
-    p->source = active_source(file);
+    use_source(p, file);
     p->job = JOB_IDLE;
     p->search.hit = -1;
     p->focused_link = -1;
@@ -1387,7 +1490,7 @@ int view_watch(struct view *p, bool switching)
     }
     p->keep_top = true;
     if ((change != WATCH_APPEND || rendered) &&
-        restore_viewport(p, &file->anchor) < 0)
+        restore_row(p, &file->anchor, &p->top) < 0)
         return -1;
     p->attn = p->top;
     view_catch_link(p, 1);
@@ -1404,6 +1507,8 @@ int view_step(struct view *p)
         off_t size = 0;
         if (tam_source_refresh(s, &size) < 0)
             return TAM_RENDER_ERROR;
+        if (size != p->follow_size)
+            use_source(p, cur);
         p->follow_size = size;
         if (size || s->spool)
             return last_page(p, (struct tam_position){.byte = size}) < 0
@@ -1417,8 +1522,7 @@ int view_step(struct view *p)
         // Save the new top as we scan, then confirm there is a new row.
         while (p->remaining) {
             struct tam_position next;
-            int result = tam_render_row_h(s, p->cursor, p->width,
-                                    p->h_offset, p->chop, NULL, &next);
+            int result = row_next(p, p->cursor, &next);
             if (result == TAM_RENDER_EOF)
                 goto advance_eof;
             if (result != TAM_RENDER_ROW)
@@ -1640,6 +1744,7 @@ int view_key(struct view *p, tam_key_event_t key)
     uint64_t count = p->count;
     p->count = 0;
     int movement = 0;
+    bool page = false;
     bool attn_mode = view_has_attention(p);
 
     if (key.type == TAM_KEY_TAB) {
@@ -1676,7 +1781,8 @@ int view_key(struct view *p, tam_key_event_t key)
         }
         return 0;
     } else if (key.type == TAM_KEY_PAGE_UP || c == 'b') {
-        movement = -(p->height - page_overlap(p));
+        movement = -1;
+        page = true;
     } else if (c == 'd') {
         movement = (p->height + 1) / 2;
     } else if (c == 'u') {
@@ -1704,7 +1810,7 @@ int view_key(struct view *p, tam_key_event_t key)
             cur->force_render = true;
             ensure_rendered(p, cur);
         }
-        p->source = active_source(cur);
+        use_source(p, cur);
         invalidate_row_index(cur);
         p->top = (struct tam_position){0};
         p->attn = (struct tam_position){0};
@@ -1759,7 +1865,7 @@ int view_key(struct view *p, tam_key_event_t key)
 
     if (movement) {
         if (movement < 0) {
-            if (view_back(p, p->top, -movement, &p->top) < 0)
+            if ((page ? page_up(p) : view_back(p, p->top, -movement, &p->top)) < 0)
                 return -1;
             if (attn_mode) {
                 p->attn = p->top;
@@ -1793,6 +1899,7 @@ int view_ask_text(struct view *p, const char *text)
 {
     enum prompt prompt = p->prompt;
     p->prompt = PROMPT_NONE;
+    p->message = NULL;
     if (prompt == PROMPT_GO_TO_LINE) {
         uint64_t line;
         if (tam_parse_u64(text, strlen(text), 10, 0, &line) != 0 || line == 0) {
@@ -1863,8 +1970,13 @@ bool view_wants_input(const struct view *p, bool job_waits)
 static int fit_place(struct view *p, struct file_entry *f, bool rendered)
 {
     if (rendered) {
+        unsigned count = f->render_count;
         ensure_rendered(p, f);
-        p->source = active_source(f);
+        use_source(p, f);
+        if (p->layout && count > 0 && f->render_count != count)
+            // Tables of another width move the text below them.
+            return restore_row(p, &f->anchor, &p->top) < 0 ||
+                   restore_row(p, &f->attn_anchor, &p->attn) < 0 ? -1 : 0;
         off_t sz = tam_source_size(p->source);
         if (sz >= 0 && p->top.byte >= sz)
             p->top = (struct tam_position){0};
@@ -1882,6 +1994,8 @@ int view_read_input(struct view *p)
     bool rendering = rendering_input(f);
     if (tam_source_pump(&f->source) < 0)
         return -1;
+    if (p->layout)
+        p->layout->source(p->layout->data);
     if (rendering) {
         if (pump_ready_source(&f->source) < 0)
             return -1;
@@ -1911,7 +2025,8 @@ int view_resized(struct view *p)
 {
     ssize_t previous_link = p->focused_link;
     struct file_entry *cur = &p->files[p->file_index];
-    invalidate_row_index(cur);
+    if (!p->layout)
+        invalidate_row_index(cur);
     if (fit_place(p, cur, cur->render_mode) < 0)
         return -1;
     view_catch_link(p, 1);
@@ -1960,7 +2075,7 @@ int view_start(struct view *p)
     if (view_watch(p, true) < 0)
         return -1;
     ensure_rendered(p, &p->files[0]);
-    p->source = active_source(&p->files[0]);
+    use_source(p, &p->files[0]);
     view_catch_link(p, 1);
     return 0;
 }
@@ -1979,6 +2094,7 @@ void view_close(struct view *p)
             tam_source_close(&f->rendered);
             tam_render_styles_free(&f->rendered_styles);
             tam_render_links_free(&f->rendered_links);
+            tam_render_blocks_free(&f->rendered_blocks);
         }
         free(f->doc_text);
         free(f->row_index);

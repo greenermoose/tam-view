@@ -452,6 +452,7 @@ int main(int argc, char **argv)
 {
     CHECK(argc == 2);
     CHECK(unsetenv("NO_COLOR") == 0);
+    CHECK(setenv("TAM_UI", "tui", 1) == 0 && unsetenv("WAYLAND_DISPLAY") == 0);
     char path[] = "/tmp/tam-view-test-XXXXXX";
     int fd = temp_file(path, 0);
     CHECK(fd >= 0 && close(fd) == 0);

@@ -21,6 +21,20 @@ Run `tam-view --binds` to print the effective bindings.
 | `Tab`, `Shift+Tab`, `Enter` | Choose and follow a document link |
 | `Left`, `Backspace` | Back in document link history |
 
+In a window the same keys work, and these besides (context
+`tam-view.window`):
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+=`, `Ctrl++` | Larger text |
+| `Ctrl+-` | Smaller text |
+| `Ctrl+0` | Normal text size |
+| `Ctrl+A` | Select everything |
+| `Ctrl+C` | Copy the selection, or the current line when nothing is selected |
+| `Escape` | Drop the selection |
+
+There `g` and `Ctrl+E` open the same list, and `Ctrl+P` does nothing.
+
 The other pager keys are listed in the [README](../README).
 
 ## Your own keys

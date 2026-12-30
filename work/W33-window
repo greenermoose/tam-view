@@ -1,0 +1,61 @@
+W33 THE WINDOW (0.5.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the changes.
+
+GUIDANCE
+
+  Fred: "I want to make our file viewer, tam-view, work in both a TUI and
+  GUI environment."
+
+  Fred: "tam-view README in tam-last should open a window by default, but
+  --tui or a setting should allow overriding that default in case we do
+  want to keep the output in scrollback." (D368; slice NB84, plan P07)
+
+DONE
+
+  - src/window.c: the viewer in a window. Every key goes through the same
+    table and the same core as in a terminal. New there: mouse selection,
+    text size (Ctrl+= and Ctrl+-), one list for commands and guide, and a
+    menu on right click.
+  - The core asks a front end where rows start (struct view_layout). With
+    none, rows are character cells as before. With one, documents are
+    rendered unwrapped, and lines are counted as they are in the text.
+  - Tables render again when the width changes. The place is then found by
+    its text, not its byte, so it does not drift.
+  - Changes to a file come from inotify, also behind a symbolic link. A
+    file is read again at most four times a second.
+  - --gui, --tui and interface.ini, through libtam's tam_ui. -E means
+    text, because its page belongs in the terminal.
+  - A line number or search that works now clears the message of an earlier
+    one that did not, in both.
+
+CHECKED
+
+  - tests/test-window.c, 680 checks: the same keys through both faces, at
+    two scales, with the same place, link, file and message after each;
+    paging, zoom, a table at new widths, watching, pipes, a 10 MB log.
+  - tests/headless.sh: at scales 1 and 1.5 on a headless tam-pane the
+    window opens, does not wake once in 1.5 seconds, notices a change to
+    the file, and closes. tam-pane logged the first frame 25 ms after the
+    start.
+  - make test, make sanitize, and make prove (120 breaks, all caught). The
+    older tests pass unedited, apart from staying off the desktop.
+  - Against 0.4.25: 979 KB instead of 545 KB stripped, 0.1 ms more to start
+    as text (libm). Runtime libraries: libc and libm.
+
+FAILED
+
+  - The first version took a row that is half out of view for the current
+    one. The first whole row counts now.
+  - Tables were a few characters too wide: a bug in tam-atom, fixed in
+    0.6.33.
+  - Real keys could not be pressed on the headless tam-pane, which passes
+    virtual keyboards only to an input method. Keys are tested in memory.
+
+HANDOFF
+
+  - Copying to the clipboard and dragging need Fred's trial.
+  - Install it together with NB85.

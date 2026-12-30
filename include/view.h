@@ -80,13 +80,20 @@ enum view_doc_status view_doc_extract(enum view_doc_kind kind, const char *path,
                                       struct tam_source *s, bool named,
                                       char **out_md, size_t *out_len,
                                       char *msg, size_t msg_cap);
+/* With blocks, for a program that wraps lines itself. */
 int view_doc_render_buffer(const char *text, size_t len, bool is_markdown,
                            int width, bool ascii, struct tam_source *out,
                            struct tam_render_styles *styles,
                            struct tam_render_links *links,
+                           struct tam_render_blocks *blocks,
                            enum tam_render_format *fmt_out);
 
 int view_interactive(const struct view_input *inputs, size_t count, int tty,
                      struct view_options opts);
+/* The same in a window. VIEW_NO_WINDOW when none can open, with the inputs
+ * untouched and the reason in why. */
+#define VIEW_NO_WINDOW (-2)
+int view_window(const struct view_input *inputs, size_t count,
+                struct view_options opts, char *why, size_t why_cap);
 
 #endif

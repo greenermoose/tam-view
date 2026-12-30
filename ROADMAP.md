@@ -1,10 +1,11 @@
 # tam-view roadmap
 
-`tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
-viewer, written in C17 on top of `libtam`.
+`tam-view` is Tamlinux's text, Markdown, HTML, and Mermaid viewer, for a
+terminal or in a window. It is written in C17 on top of `libtam` and
+`tam-atom`.
 
-- **Current version:** `0.4.26` (branch `dev`)
-- **Progress:** PH01 to PH06 done, PH07 in progress
+- **Current version:** `0.5.0` (branch `dev`)
+- **Progress:** PH01 to PH06 done, PH07 waits for Fred's trial
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
 
@@ -78,7 +79,7 @@ viewer, written in C17 on top of `libtam`.
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.4.26** | A core without a screen, and the text front end | Done (2026-12-30) |
-| **0.5.0** | The window | Planned |
+| **0.5.0** | The window, `--gui`, `--tui` and the setting | Done in source (2026-12-30), waits for Fred's trial |
 
 ## Shared terminal interface
 

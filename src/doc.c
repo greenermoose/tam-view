@@ -286,6 +286,7 @@ int view_doc_render_buffer(const char *text, size_t len, bool is_markdown,
                            int width, bool ascii, struct tam_source *out,
                            struct tam_render_styles *styles,
                            struct tam_render_links *links,
+                           struct tam_render_blocks *blocks,
                            enum tam_render_format *fmt_out)
 {
     FILE *tmp = tmpfile();
@@ -328,8 +329,11 @@ int view_doc_render_buffer(const char *text, size_t len, bool is_markdown,
         errno = err;
         return -1;
     }
-    int rc = tam_render_source(&raw, "document.md", width, ascii, true,
-                               out, styles, links, fmt_out);
+    int rc = blocks
+             ? tam_render_source_reader(&raw, "document.md", width, true, out,
+                                        styles, links, blocks, fmt_out)
+             : tam_render_source(&raw, "document.md", width, ascii, true,
+                                 out, styles, links, fmt_out);
     int err = errno;
     tam_source_close(&raw);
     fclose(tmp);

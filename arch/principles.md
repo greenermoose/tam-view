@@ -20,6 +20,7 @@
   Reverse movement through a very long wrapped logical line can rescan
   that line to recover its row boundaries.
 - src/core.c is the viewer without a screen: files, watching, links,
-  marks, search and what each key does. src/pager.c shows it in a
+  marks, search and what each key does. src/window.c shows it in a window
+  with tam-atom, which lays out the rows. src/pager.c shows it in a
   terminal. The core never uses a terminal or a window, and its test
   links without the libraries for either.

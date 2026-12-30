@@ -1,11 +1,11 @@
 #include "view.h"
 #include "interface.h"
 
+#include <tam_ui.h>
 #include <tam_uni.h>
 #include <tam.h>
-/* The shared interface requires libtam 0.50.0. */
-#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 50
-#error "tam-view needs libtam 0.50.0 or later"
+#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 61
+#error "tam-view needs libtam 0.61.0 or later"
 #endif
 
 #include <errno.h>
@@ -17,8 +17,10 @@
 
 static void usage(FILE *out)
 {
-    fputs("Usage: tam-view [-r|--raw] [-R|--render] [-E|--quit-at-eof] [--overlap N] [--no-watch] [--ascii] [--color[=WHEN]|--no-color] [--hyperlinks[=WHEN]|--no-hyperlinks] [--] [FILE|- ...]\n"
+    fputs("Usage: tam-view [--gui|--tui] [-r|--raw] [-R|--render] [-E|--quit-at-eof] [--overlap N] [--no-watch] [--ascii] [--color[=WHEN]|--no-color] [--hyperlinks[=WHEN]|--no-hyperlinks] [--] [FILE|- ...]\n"
           "View files or piped input. Markup renders by default; the final page stays visible.\n"
+          "Typed in tam-last, it opens a window. Use --tui for text in the terminal, --gui for a\n"
+          "window anywhere, or set tam-view = tui in ~/.config/tamlinux/interface.ini.\n"
           "Use --overlap N or --overlap=N to repeat N displayed rows when paging (default 2).\n"
           "Press g for keybindings guide, or q to quit. Use --binds to list active keys.\n", out);
 }
@@ -111,7 +113,7 @@ static int render_non_interactive(struct tam_source *s, const char *label,
                                         &rendered,
                                         opts->color ? &styles : NULL,
                                         opts->hyperlinks ? &links : NULL,
-                                        NULL);
+                                        NULL, NULL);
         free(md);
         if (rc == 0) {
             rc = tam_render_dump_styled(&rendered, 80,
@@ -151,6 +153,37 @@ static int render_non_interactive(struct tam_source *s, const char *label,
     return rc;
 }
 
+/* The exit status, or VIEW_NO_WINDOW to use text instead. */
+static int show_window(struct view_input *inputs, size_t count,
+                       struct view_options opts, bool terminal)
+{
+    struct view_input first = inputs[0];
+    int fd = open_input(first.path, &first.path);
+    if (fd == -2)
+        return 2;
+    if (fd < 0)
+        return diagnostic(first.path);
+    struct view_input asked = inputs[0];
+    inputs[0].path = first.path;
+    inputs[0].fd = fd;
+    opts.color = opts.color_mode != VIEW_COLOR_NEVER;
+    opts.ascii = false;
+    opts.linux_vt = false;
+    char why[256] = "";
+    int result = view_window(inputs, count, opts, why, sizeof(why));
+    int error = errno;
+    if (fd != STDIN_FILENO)
+        close(fd);
+    inputs[0] = asked;
+    if (result == VIEW_NO_WINDOW) {
+        fprintf(stderr, "tam-view: cannot open a window: %s\n",
+                why[0] ? why : "no display");
+        return terminal ? VIEW_NO_WINDOW : 1;
+    }
+    errno = error;
+    return result < 0 ? diagnostic(first.path) : result;
+}
+
 int main(int argc, char **argv)
 {
     struct view_input *inputs = calloc((size_t)(argc > 1 ? argc : 1),
@@ -161,10 +194,13 @@ int main(int argc, char **argv)
     size_t file_count = 0;
     bool options = true;
     struct view_options opts = {.page_overlap = 2};
+    tam_ui_t ask = TAM_UI_AUTO;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (options && !strcmp(arg, "--")) {
             options = false;
+        } else if (options && tam_ui_option(arg, &ask)) {
+            continue;
         } else if (options && (!strcmp(arg, "--raw") || !strcmp(arg, "-r"))) {
             opts.mode = VIEW_MODE_RAW;
         } else if (options && (!strcmp(arg, "--render") || !strcmp(arg, "-R"))) {
@@ -237,6 +273,25 @@ int main(int argc, char **argv)
     if (term && !strcmp(term, "linux")) {
         opts.ascii = true;
         opts.linux_vt = true;
+    }
+
+    // -E is for a page left in the terminal, so it does not open a window.
+    char problem[256] = "";
+    const tam_ui_where_t where = {
+        .program = "tam-view",
+        .ask = ask == TAM_UI_AUTO && opts.quit_at_eof ? TAM_UI_TUI : ask,
+        .in_tty = isatty(STDIN_FILENO) != 0,
+        .out_tty = isatty(STDOUT_FILENO) != 0
+    };
+    tam_ui_t ui = tam_ui_choose(&where, NULL, problem, sizeof(problem));
+    if (problem[0])
+        fprintf(stderr, "tam-view: %s\n", problem);
+    if (ui == TAM_UI_GUI) {
+        int result = show_window(inputs, file_count, opts, where.out_tty);
+        if (result != VIEW_NO_WINDOW) {
+            free(inputs);
+            return result;
+        }
     }
 
     if (!isatty(STDOUT_FILENO)) {

@@ -4,7 +4,8 @@
 /* The viewer without a screen: the open files and their watching, what is
  * rendered, where the reader is, links, marks, search and what each key
  * does. A front end shows the page and passes keys on: src/pager.c does it
- * as text in a terminal. Nothing here may use a terminal or a window. */
+ * as text in a terminal, and src/window.c in a window. Nothing here may use
+ * a terminal or a window. */
 
 #include "view.h"
 
@@ -77,10 +78,14 @@ struct file_entry {
     bool watch_unavailable;
     struct file_watch watch;
     struct viewport_anchor anchor;
+    struct viewport_anchor attn_anchor; // only with a layout
     struct tam_source source;
     struct tam_source rendered;
     struct tam_render_styles rendered_styles;
     struct tam_render_links rendered_links;
+    struct tam_render_blocks rendered_blocks; // only with a layout
+    unsigned render_count;  // how often rendered is new
+    bool any_width;         // rendered is the same at every width
     enum tam_render_format rendered_format;
     enum view_doc_kind doc_kind;
     bool doc_checked;
@@ -126,6 +131,28 @@ struct search {
     size_t line_cap;
 };
 
+/* Rows laid out by the front end, for a window with its own fonts. Then the
+ * core renders for a program that wraps lines itself, positions are only the
+ * byte a row starts at, and lines are counted as they are in the text. The
+ * functions return what tam_render_row_h does, or -1 with errno. */
+struct view_layout {
+    /* p->source has other text, or its tables are new. */
+    void (*source)(void *data);
+    int (*next)(void *data, struct tam_position row, struct tam_position *next);
+    /* Up by rows from end, or as far as fills the screen above it for 0. */
+    int (*back)(void *data, struct tam_position end, int rows,
+                struct tam_position *out);
+    /* The row that shows a byte. */
+    int (*align)(void *data, struct tam_position target, struct tam_position *out);
+    void *data;
+};
+
+/* Where the page is in the text, counted from 1. */
+struct view_place {
+    size_t line, top, bottom, total;
+    bool known; // total is not known for a large or unfinished file
+};
+
 struct view {
     struct tam_source *source;
     struct file_entry *files;
@@ -152,7 +179,9 @@ struct view {
     struct search search;
 
     /* The screen. The front end sets the size in rows and columns, builds
-     * the page to show in next and then makes it current. */
+     * the page to show in next and then makes it current. Without a layout,
+     * rows are those of a terminal: width characters each. */
+    const struct view_layout *layout;
     int height;
     int width;
     struct page current;
@@ -225,6 +254,9 @@ void view_line_matches(struct view *p, off_t ls, struct tam_render_styles *out);
 void view_capture(struct view *p);
 /* The line to copy. The text belongs to p until the next call. */
 bool view_current_line(struct view *p, const char **text, size_t *len);
+/* What to say instead of the place, or NULL. */
+const char *view_notice(struct view *p, int page_state);
+void view_where(struct view *p, struct view_place *out);
 /* Put the message or the place in status_left. */
 void view_status(struct view *p, int page_state);
 

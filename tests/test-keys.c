@@ -10,6 +10,9 @@
  * afterwards. The helpers are in pty-harness.h. */
 #include "pty-harness.h"
 
+#include <sys/socket.h>
+#include <sys/un.h>
+
 #include <limits.h>
 
 /* The viewer starts, shows a file and quits. "make prove" also runs this on
@@ -1180,6 +1183,81 @@ static void test_term_dumb(const char *viewer)
     close_terminal(&t);
 }
 
+/* Text or a window. A desktop that never answers stands in for the real one:
+ * the viewer tries it, says so, and uses text. */
+static void still_desktop(void)
+{
+    char dir[PATH_MAX];
+    struct sockaddr_un at = {.sun_family = AF_UNIX};
+    CHECK(getcwd(dir, sizeof(dir)));
+    CHECK((size_t)snprintf(at.sun_path, sizeof(at.sun_path), "%.80s/desktop", dir) <
+          sizeof(at.sun_path));
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    CHECK(fd >= 0 && bind(fd, (struct sockaddr *)&at, sizeof(at)) == 0);
+    close(fd);
+    CHECK(setenv("WAYLAND_DISPLAY", at.sun_path, 1) == 0);
+    CHECK(setenv("TERM_PROGRAM", "tam-last", 1) == 0);
+    CHECK(setenv("XDG_CONFIG_HOME", dir, 1) == 0);
+    CHECK(unsetenv("TAM_UI") == 0 && unsetenv("SSH_CONNECTION") == 0);
+    new_file("a.txt", "one\ntwo\n");
+}
+
+/* Open a.txt as text, and say whether a window was tried first. */
+static bool window_tried(const char *viewer, const char *option)
+{
+    int keep = dup(STDERR_FILENO);
+    int err = open("said.txt", O_RDWR | O_CREAT | O_TRUNC, 0600);
+    CHECK(keep >= 0 && err >= 0 && dup2(err, STDERR_FILENO) >= 0);
+    const char *with[] = {option ? option : "a.txt", option ? "a.txt" : NULL, NULL};
+    struct terminal t = start_argv(viewer, with, -1, -1, "tam-last", 8, 60, NULL);
+    CHECK(dup2(keep, STDERR_FILENO) >= 0);
+    expect(&t, 0, "one");
+    if (!option || strcmp(option, "-E"))
+        quit(&t);
+    else
+        finish(&t, 0, 7);
+    close(keep);
+    close(err);
+    char said[512];
+    read_file("said.txt", said, sizeof(said));
+    return strstr(said, "cannot open a window") != NULL;
+}
+
+static void test_window_default(const char *viewer)
+{
+    still_desktop();
+    CHECK(window_tried(viewer, NULL));
+    CHECK(!window_tried(viewer, "-E")); /* its page belongs in the terminal */
+}
+
+static void test_opt_tui(const char *viewer)
+{
+    still_desktop();
+    CHECK(!window_tried(viewer, "--tui"));
+}
+
+static void test_opt_gui(const char *viewer)
+{
+    still_desktop();
+    CHECK(setenv("TERM_PROGRAM", "other", 1) == 0);
+    CHECK(!window_tried(viewer, NULL));
+    CHECK(window_tried(viewer, "--gui"));
+    /* Without a terminal there is no text to fall back on. */
+    char out[64], err[512];
+    const char *args[] = {"--gui", "a.txt", NULL};
+    CHECK(run_piped(viewer, args, NULL, out, sizeof(out), err, sizeof(err)) == 1);
+    CHECK(out[0] == '\0' && strstr(err, "cannot open a window"));
+}
+
+static void test_interface_setting(const char *viewer)
+{
+    still_desktop();
+    CHECK(mkdir("tamlinux", 0700) == 0);
+    new_file("tamlinux/interface.ini", "tam-view = tui\n");
+    CHECK(!window_tried(viewer, NULL));
+    CHECK(window_tried(viewer, "--gui"));
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -1252,6 +1330,10 @@ static const struct {
     {"opt_hyperlinks_never", test_opt_hyperlinks_never},
     {"no_file_no_pipe", test_no_file_no_pipe},
     {"term_dumb", test_term_dumb},
+    {"window_default", test_window_default},
+    {"opt_tui", test_opt_tui},
+    {"opt_gui", test_opt_gui},
+    {"interface_setting", test_interface_setting},
     // Add new tests above this line.
 };
 
@@ -1291,6 +1373,8 @@ int main(int argc, char **argv)
         return 2;
     }
     CHECK(unsetenv("NO_COLOR") == 0);
+    /* No test may open a window on the desktop it runs in. */
+    CHECK(setenv("TAM_UI", "tui", 1) == 0 && unsetenv("WAYLAND_DISPLAY") == 0);
     size_t ran = 0, failed = 0;
     for (size_t i = 0; i < count; i++) {
         if (argc == 3 && strcmp(argv[2], TESTS[i].name))

@@ -39,13 +39,22 @@ static const tam_tui_action_t commands[] = {
     {"color", "Toggle color", {"C"}, 0},
 };
 
+/* Only a window has these. */
+static const tam_tui_action_t window_commands[] = {
+    {"zoom-in", "Larger text", {"Ctrl+=", "Ctrl++"}, 0},
+    {"zoom-out", "Smaller text", {"Ctrl+-"}, 0},
+    {"zoom-reset", "Normal text size", {"Ctrl+0"}, 0},
+};
+
 tam_tui_actions_t *view_actions(char *err, size_t cap)
 {
     tam_tui_actions_t *actions = tam_tui_actions_new("tam-view");
     if (!actions)
         return NULL;
     if (tam_tui_actions_add(actions, VIEW_CONTEXT, commands,
-                            sizeof(commands) / sizeof(*commands)) < 0)
+                            sizeof(commands) / sizeof(*commands)) < 0 ||
+        tam_tui_actions_add(actions, VIEW_WINDOW_CONTEXT, window_commands,
+                            sizeof(window_commands) / sizeof(*window_commands)) < 0)
         goto fail;
     if (tam_tui_actions_load(actions, true, NULL, err, cap) < 0) {
         char key[64];

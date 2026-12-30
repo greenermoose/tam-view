@@ -24,19 +24,23 @@ PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
 LIBTAM_PREFIX ?= $(HOME)/.local
+ATOM_PREFIX ?= $(LIBTAM_PREFIX)
+ATOM_INCLUDE = $(if $(filter-out $(LIBTAM_PREFIX),$(ATOM_PREFIX)),-I$(ATOM_PREFIX)/include)
 BUILD ?= build
 VERSION := $(shell cat VERSION)
 
 # libtam 0.15.0 and later set no feature macros; GNU keeps the C library
 # functions tam-view was built with (C23 strtoul) in every file.
 CPPFLAGS += -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 \
-            -D_FILE_OFFSET_BITS=64 -Iinclude -I$(LIBTAM_PREFIX)/include
+            -D_FILE_OFFSET_BITS=64 -Iinclude -I$(LIBTAM_PREFIX)/include $(ATOM_INCLUDE)
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla
 # The document source, layout and renderers are libtam-render (libtam 0.13.0),
 # linked before libtam.
 LIBTAM ?= $(addprefix $(LIBTAM_PREFIX)/lib/,libtam-render.a libtam-tui.a libtam-actions.a libtam-keymap.a libtam.a)
-OBJECTS = $(addprefix $(BUILD)/,main.o watch.o core.o pager.o interface.o doc.o)
+OBJECTS = $(addprefix $(BUILD)/,main.o watch.o core.o pager.o window.o interface.o doc.o)
+# The window is drawn with tam-atom, which is linked before libtam.
+LIBATOM ?= $(ATOM_PREFIX)/lib/libatom.a
 
 all:
 	+@$(RUN_SESSION) "tam-view: all" $(MAKE) --no-print-directory _all
@@ -45,12 +49,12 @@ _all:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
-	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 50\n#error libtam 0.50.0 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.50.0 or later, with libtam-render' >&2; exit 1; }
+	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 61\n#error libtam 0.61.0 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/reader.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.61.0 or later, and tam-atom 0.6.33 or later' >&2; exit 1; }
 
 $(OBJECTS): | libtam-check
 
-$(BUILD)/tam-view: $(OBJECTS) $(LIBTAM)
-	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBTAM)
+$(BUILD)/tam-view: $(OBJECTS) $(LIBATOM) $(LIBTAM)
+	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBATOM) $(LIBTAM) -lm
 
 $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
@@ -61,9 +65,9 @@ $(BUILD)/main.o $(BUILD)/pager.o: VERSION
 
 # The same viewer, looking at a watched file every 60 ms (more than the 50 ms
 # it gives a lone Esc).
-$(BUILD)/quick/tam-view: $(OBJECTS) src/pager.c $(LIBTAM) Makefile
+$(BUILD)/quick/tam-view: $(OBJECTS) src/pager.c $(LIBATOM) $(LIBTAM) Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -DVIEW_VERSION='"$(VERSION)"' -DWATCH_INTERVAL_MS=60 $(CFLAGS) $(LDFLAGS) -o $@ src/pager.c $(filter-out $(BUILD)/pager.o,$(OBJECTS)) $(LIBTAM)
+	$(CC) $(CPPFLAGS) -DVIEW_VERSION='"$(VERSION)"' -DWATCH_INTERVAL_MS=60 $(CFLAGS) $(LDFLAGS) -o $@ src/pager.c $(filter-out $(BUILD)/pager.o,$(OBJECTS)) $(LIBATOM) $(LIBTAM) -lm
 
 $(BUILD)/test-pty: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
 $(BUILD)/test-pty: tests/test-pty.c tests/pty-harness.h tests/pty-settle.h VERSION | libtam-check
@@ -77,13 +81,22 @@ $(BUILD)/test-keys: tests/test-keys.c tests/pty-harness.h tests/pty-settle.h VER
 $(BUILD)/test-core: tests/test-core.c $(addprefix $(BUILD)/,core.o watch.o doc.o) $(LIBTAM)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(addprefix $(BUILD)/,core.o watch.o doc.o) $(addprefix $(LIBTAM_PREFIX)/lib/,libtam-render.a libtam.a)
 
+# A tam-pane build for the headless check; skipped when it is missing.
+TAM_PANE ?= ../tam-pane/build/tam-pane
+
+# The window, drawn into memory.
+$(BUILD)/test-window: tests/test-window.c include/window.h $(filter-out $(BUILD)/main.o $(BUILD)/pager.o,$(OBJECTS)) $(LIBATOM) $(LIBTAM)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(filter-out $(BUILD)/main.o $(BUILD)/pager.o,$(OBJECTS)) $(LIBATOM) $(LIBTAM) -lm
+
 # The renderer's own tests are in libtam (tests/test_render*.c).
 test:
 	+@$(RUN_SESSION) "tam-view: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-core $(BUILD)/test-pty $(BUILD)/test-keys
+	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-core $(BUILD)/test-window $(BUILD)/test-pty $(BUILD)/test-keys
 	@$(RUN_STAGE) "Core tests" $(BUILD)/test-core
+	@$(RUN_STAGE) "Window tests" $(BUILD)/test-window
+	@$(RUN_STAGE) "Headless check" sh tests/headless.sh $(BUILD)/tam-view $(TAM_PANE)
 	@$(RUN_STAGE) "PTY tests" env LUA="$(LUA)" $(BUILD)/test-pty $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "Key tests" $(BUILD)/test-keys $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "CLI tests" env LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)
@@ -103,7 +116,7 @@ prove:
 
 _prove:
 	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/quick/tam-view $(BUILD)/test-pty $(BUILD)/test-keys
-	@$(RUN_STAGE) "Prove the tests" env BUILD='$(BUILD)' CC='$(CC)' CPPFLAGS='$(CPPFLAGS)' LIBS='$(LIBTAM)' VERSION='$(VERSION)' LUA='$(LUA)' $(LUA) tools/prove.lua $(ONLY)
+	@$(RUN_STAGE) "Prove the tests" env BUILD='$(BUILD)' CC='$(CC)' CPPFLAGS='$(CPPFLAGS)' LIBS='$(LIBATOM) $(LIBTAM) -lm' VERSION='$(VERSION)' LUA='$(LUA)' $(LUA) tools/prove.lua $(ONLY)
 
 # The gate for a P06 slice: make check-slice SLICE=VT01
 check-slice:

@@ -1,8 +1,13 @@
-TAM-VIEW - A TERMINAL FILE VIEWER
+TAM-VIEW - A FILE VIEWER, AS TEXT OR IN A WINDOW
 
 Follows the tam-idol 1.17.1 standard.
 
-tam-view reads text files and piped input. It borrows its navigation
+tam-view shows text files and piped input, as text in a terminal or in a
+window of its own. Both have the same keys. Typed in tam-last on the
+desktop, it opens a window; everywhere else it uses text. See TEXT OR A
+WINDOW below.
+
+In a terminal, it borrows its navigation
 from less and leaves the last page visible when you press q. At end of
 file it shows a message and waits for q (pass -E / --quit-at-eof to
 return automatically at EOF). File text starts at the top of the
@@ -36,13 +41,37 @@ output; pass -r/--raw or press R in the pager to inspect raw bytes.
 Follows the Tamlinux keybinding standard. See keys/keybindings.md.
 
 
+TEXT OR A WINDOW
+
+  tam-view README          a window in tam-last on the desktop, else text
+  tam-view --tui README    text, which stays in the terminal after q
+  tam-view --gui README    a window, from any terminal or a menu
+  tam-view -E README       text, because -E leaves the page in the terminal
+
+  To always use text, put this line in ~/.config/tamlinux/interface.ini:
+
+    tam-view = tui
+
+  Piped input opens as text, and redirected output never opens a window.
+  When no window can open, tam-view says so and uses text.
+
+  The window shows Markdown and HTML in proportional fonts, and tables,
+  diagrams and plain text in a fixed-width font. Drag to select text.
+  Ctrl+C copies the selection, or the current line. Ctrl+= and Ctrl+-
+  change the size of the text. Ctrl+E or g lists every command with its
+  key, and a right click the most used ones. The last page is always a full
+  one. Prose wraps to the window, so scrolling sideways and chopping lines
+  are for plain text only. Pausing is for terminals only.
+
+
 BUILD AND TRY
 
-  Needs a C17 compiler, Make, and libtam 0.50.0 or later, whose
-  libtam-render archive holds the document source, layout and
-  Markdown/HTML/Mermaid renderers. LIBTAM_PREFIX defaults to
-  $HOME/.local. The binary links libc and the static libtam-render, libtam-tui,
-  libtam-actions, libtam-keymap, and libtam archives. make prove breaks a copy of the viewer once for each
+  Needs a C17 compiler, Make, tam-atom 0.6.33 or later for the window, and
+  libtam 0.61.0 or later, whose libtam-render archive holds the document
+  source, layout and Markdown/HTML/Mermaid renderers. LIBTAM_PREFIX and
+  ATOM_PREFIX default to $HOME/.local. The binary links only libc and libm;
+  tam-atom and the libtam archives are static. make test also opens the
+  window on a headless tam-pane when ../tam-pane is built. make prove breaks a copy of the viewer once for each
   key and option in tests/keys.lua and checks that a test notices.
 
     make
@@ -114,8 +143,8 @@ KEYS
 
 WHERE THINGS ARE
 
-  src/, include/   the pager, source access, and text layout
-  tests/           layout, pseudoterminal, and CLI checks
+  src/, include/   the viewer (core), its text and window front ends
+  tests/           core, window, pseudoterminal, and CLI checks
   arch/            how input, layout, and display fit together
   ideas/           behavior learned from less and more
   plans/           text and markup milestones

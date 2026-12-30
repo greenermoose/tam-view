@@ -1,5 +1,8 @@
 #!/bin/sh
 set -eu
+# No test may open a window on the desktop it runs in.
+export TAM_UI=tui
+unset WAYLAND_DISPLAY
 bin=$(realpath "$1")
 expected=$2
 fixtures_script=$(realpath "$(dirname "$0")/doc-fixtures.lua")
@@ -11,6 +14,8 @@ test "$("$bin" --version)" = "tam-view $expected"
 "$bin" --help > help
 grep -F 'Usage: tam-view' help >/dev/null
 grep -F -- '--no-watch' help >/dev/null
+grep -F -- '--gui' help >/dev/null
+grep -F -- '--tui' help >/dev/null
 grep -F -- '--overlap N' help >/dev/null
 printf 'one\000two\033[2J\r\nthree' > ./-dash
 "$bin" --raw -- -dash > output
