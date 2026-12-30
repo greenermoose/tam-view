@@ -3,8 +3,8 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.25` (branch `dev`)
-- **Progress:** PH01 to PH06 done
+- **Current version:** `0.4.26` (branch `dev`)
+- **Progress:** PH01 to PH06 done, PH07 in progress
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
 
@@ -18,6 +18,7 @@ viewer, written in C17 on top of `libtam`.
 | **PH04** | 0.4.0–0.4.6 | Link navigation, page overlap, `libtam-render` extraction, and `libtam` TTY/pause integration | [P04-link-navigation.md](plans/P04-link-navigation.md) | Done (2026-11-26) |
 | **PH05** | 0.4.2+ | Watch active named files by default as data is appended | [P05-watch-mode.md](plans/P05-watch-mode.md) | Done (2026-11-25) |
 | **PH06** | 0.4.14–0.4.21 | A test for every key and option before the 0.9 port | [P06-tests-before-the-port.md](plans/P06-tests-before-the-port.md) | Done (2026-12-27) |
+| **PH07** | 0.4.26–0.5.0 | One command, as text or in a window | [P07-text-and-window.md](plans/P07-text-and-window.md) | In progress |
 
 ## Phases and milestones
 
@@ -71,6 +72,13 @@ viewer, written in C17 on top of `libtam`.
 | **0.4.19** | VT05: moving and stopping | Done (2026-12-26) |
 | **0.4.20** | VT06: options | Done (2026-12-26) |
 | **0.4.21** | VT07: [independent test review](reviews/R2-key-and-option-tests.md) | Done (2026-12-27) |
+
+### Phase PH07: Text and a window (0.4.26–0.5.0) — [P07-text-and-window.md](plans/P07-text-and-window.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.4.26** | A core without a screen, and the text front end | Done (2026-12-30) |
+| **0.5.0** | The window | Planned |
 
 ## Shared terminal interface
 

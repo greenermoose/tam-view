@@ -36,7 +36,7 @@ override CFLAGS += -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wvla
 # The document source, layout and renderers are libtam-render (libtam 0.13.0),
 # linked before libtam.
 LIBTAM ?= $(addprefix $(LIBTAM_PREFIX)/lib/,libtam-render.a libtam-tui.a libtam-actions.a libtam-keymap.a libtam.a)
-OBJECTS = $(addprefix $(BUILD)/,main.o watch.o pager.o interface.o doc.o)
+OBJECTS = $(addprefix $(BUILD)/,main.o watch.o core.o pager.o interface.o doc.o)
 
 all:
 	+@$(RUN_SESSION) "tam-view: all" $(MAKE) --no-print-directory _all
@@ -73,12 +73,17 @@ $(BUILD)/test-keys: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
 $(BUILD)/test-keys: tests/test-keys.c tests/pty-harness.h tests/pty-settle.h VERSION | libtam-check
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
+# The core must need neither front end, so it links without their libraries.
+$(BUILD)/test-core: tests/test-core.c $(addprefix $(BUILD)/,core.o watch.o doc.o) $(LIBTAM)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(addprefix $(BUILD)/,core.o watch.o doc.o) $(addprefix $(LIBTAM_PREFIX)/lib/,libtam-render.a libtam.a)
+
 # The renderer's own tests are in libtam (tests/test_render*.c).
 test:
 	+@$(RUN_SESSION) "tam-view: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-pty $(BUILD)/test-keys
+	+@$(RUN_STAGE) "Build test suite" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view $(BUILD)/quick/tam-view $(BUILD)/test-core $(BUILD)/test-pty $(BUILD)/test-keys
+	@$(RUN_STAGE) "Core tests" $(BUILD)/test-core
 	@$(RUN_STAGE) "PTY tests" env LUA="$(LUA)" $(BUILD)/test-pty $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "Key tests" $(BUILD)/test-keys $(BUILD)/quick/tam-view
 	@$(RUN_STAGE) "CLI tests" env LUA="$(LUA)" sh tests/cli.sh $(BUILD)/tam-view $(VERSION)

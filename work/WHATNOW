@@ -2,9 +2,13 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-29, with W31
+Updated: 2026-12-30, with W32
 
 STATE
+
+  0.4.26 on dev (W32): src/core.c is the viewer without a screen, and
+  src/pager.c shows it in a terminal. Nothing changes for the reader.
+  The window is next (plan P07, 0.5.0).
 
   0.4.25 on dev (W31): reload shared key files while reading. Reload
   reports errors and keeps the page in place. Tests and key audit pass.

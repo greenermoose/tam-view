@@ -19,6 +19,7 @@
 - A resize regenerates wrapping around the current source position.
   Reverse movement through a very long wrapped logical line can rescan
   that line to recover its row boundaries.
-- A future renderer will supply layout input to the same pager. File
-  source access, navigation, and terminal handling are separate so
-  renderers can be developed without changing terminal behavior.
+- src/core.c is the viewer without a screen: files, watching, links,
+  marks, search and what each key does. src/pager.c shows it in a
+  terminal. The core never uses a terminal or a window, and its test
+  links without the libraries for either.

@@ -4,7 +4,8 @@
 -- older programs tests/test-pty.c and tests/cli.sh. An entry without a test is
 -- waiting for its slice in plans/P06-tests-before-the-port.md.
 --
--- "find" and "replace" are one small break in src/pager.c (or in "file").
+-- "find" and "replace" are one small break in src/core.c or src/pager.c,
+-- whichever has the text (or in "file").
 -- "make prove" applies it to a temporary copy; the test must then fail.
 --
 -- VT01 through VT06 added only "test" or "bug" to their own entries.
@@ -193,7 +194,7 @@ return {
       does = "Follow the chosen link",
       test = "test-pty",
       find = [[attn_mode && p->focused_link >= 0) {
-        return follow_focused_link(p);
+        return view_follow_link(p);
     } else if (key.type == TAM_KEY_LEFT]],
       replace = [[attn_mode && p->focused_link >= 0) {
         return 0;
@@ -203,7 +204,7 @@ return {
       slice = "VT01",
       test = "o",
       find = [[} else if (c == 'o') {
-        return follow_focused_link(p);]],
+        return view_follow_link(p);]],
       replace = [[} else if (c == 'o') {
         return 0;]] },
     { id = "enter-follow", keys = "Enter",
@@ -266,8 +267,8 @@ return {
       slice = "VT01",
       test = "page_up_line",
       find = [[p->attn = p->top;
-                catch_link_on_attn(p, -1);]],
-      replace = "catch_link_on_attn(p, -1);" },
+                view_catch_link(p, -1);]],
+      replace = "view_catch_link(p, -1);" },
 
     -- The shared guide owns overlay navigation. test-keys exercises that
     -- integration, and these mutations exercise how the pager opens it.
@@ -300,8 +301,8 @@ return {
     { id = "question", keys = "?",
       does = "Open backward search",
       test = "test-pty",
-      find = [[return prompt_for(p, c == '?' ? FIND_BACKWARD : FIND_FORWARD,]],
-      replace = [[return prompt_for(p, FIND_FORWARD,]] },
+      find = [[return view_ask(p, c == '?' ? PROMPT_FIND_BACKWARD : PROMPT_FIND_FORWARD,]],
+      replace = [[return view_ask(p, PROMPT_FIND_FORWARD,]] },
     { id = "n", keys = "n",
       does = "Repeat the search",
       test = "test-pty",
@@ -348,10 +349,10 @@ return {
     { id = "esc-search", keys = "Esc",
       does = "Stop a search that is running",
       test = "esc_search",
-      find = [[} else if (p->job != IDLE) {
-            p->job = IDLE;]],
-      replace = [[} else if (p->job != IDLE) {
-            p->job = SEARCH;]] },
+      find = [[} else if (p->job != JOB_IDLE) {
+            p->job = JOB_IDLE;]],
+      replace = [[} else if (p->job != JOB_IDLE) {
+            p->job = JOB_SEARCH;]] },
 
     -- Marks
     { id = "mark", keys = "m<a-z>, '<a-z>",
@@ -535,7 +536,7 @@ return {
       does = "Pause, and restore the shell's terminal settings",
       test = "test-pty",
       find = [[key.codepoint == 'p') {
-        suspended = 1;]],
+        p->pause = true;]],
       replace = "key.codepoint == 'p') {" },
     { id = "quit", keys = "q",
       does = "Quit and leave the page on the screen",
@@ -554,7 +555,7 @@ return {
     { id = "open-file", keys = "Ctrl+O",
       does = "Open a file through tam-open",
       test = "open_file",
-      find = [[return prompt_for(p, OPEN_FILE, "Open file", "Open");]],
+      find = [[return view_ask(&p->v, PROMPT_OPEN_FILE, "Open file", "Open");]],
       replace = [[return 0;]] },
 
     -- Options

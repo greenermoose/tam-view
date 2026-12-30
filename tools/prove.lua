@@ -63,8 +63,12 @@ end
 
 -- Prove one entry. Returns "ok", "todo" or "BAD" and a reason.
 local function prove(entry, work)
-    local file = entry.file or "src/pager.c"
+    local file = entry.file or "src/core.c"
     local source = read(file)
+    if not entry.file and count_of(source, entry.find) == 0 then
+        file = "src/pager.c"
+        source = read(file)
+    end
     local count = count_of(source, entry.find)
     if count ~= 1 then
         return "BAD", ("its \"find\" text is in %s %d times, not once"):format(file, count)
@@ -78,7 +82,7 @@ local function prove(entry, work)
     if status ~= 0 then return "BAD", "the break does not compile:\n" .. text end
 
     local objects = {}
-    for _, name in ipairs({ "main", "watch", "pager", "interface", "doc" }) do
+    for _, name in ipairs({ "main", "watch", "core", "pager", "interface", "doc" }) do
         objects[#objects + 1] = "src/" .. name .. ".c" == file and quote(base .. ".o")
             or quote(work .. "/" .. name .. ".o")
     end
@@ -145,7 +149,7 @@ local _, work = run("mktemp -d /tmp/tam-view-prove-XXXXXX")
 work = work:gsub("%s+$", "")
 assert(work:match("^/tmp/tam%-view%-prove%-%w+$"), "no temporary folder: " .. work)
 local ok, message = pcall(function()
-    for _, name in ipairs({ "main", "watch", "pager", "interface", "doc" }) do
+    for _, name in ipairs({ "main", "watch", "core", "pager", "interface", "doc" }) do
         local status, text = compile("src/" .. name .. ".c", work .. "/" .. name .. ".o")
         assert(status == 0, text)
     end
