@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- prove.lua: break the viewer once per entry of tests/keys.lua, and check that
 -- the entry's test notices.
 --
@@ -16,7 +16,7 @@
 local BUILD = os.getenv("BUILD") or "build"
 local CC = os.getenv("CC") or "cc"
 local VERSION = os.getenv("VERSION") or ""
-local LUA = os.getenv("LUA") or "lua"
+local LUA = os.getenv("LUA") or "lua5.5"
 local FLAGS = (os.getenv("CPPFLAGS") or "") .. " -DWATCH_INTERVAL_MS=60 -std=c17 -O0 -w"
 
 local function quote(s) return "'" .. s:gsub("'", "'\\''") .. "'" end

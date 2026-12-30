@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- check-slice.lua: the gate for one test slice of
 -- plans/P06-tests-before-the-port.md.
 --

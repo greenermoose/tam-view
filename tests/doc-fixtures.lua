@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- Generate compact PDF and Word (.docx / .doc) test fixtures in pure Lua 5.5
 -- with no external libraries (uncompressed PDF streams and stored ZIP entries).
 
