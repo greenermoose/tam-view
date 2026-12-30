@@ -756,8 +756,10 @@ return {
       does = "Read what is piped in",
       test = "cli",
       file = "src/main.c",
-      find = [[if (!path || !strcmp(path, "-")) {]],
-      replace = "if (!path) {" },
+      find = [[inputs[file_count++] = (struct view_input){
+            .path = opts.ask_file ? NULL : "-", .fd = -1};]],
+      replace = [[inputs[file_count++] = (struct view_input){
+            .path = NULL, .fd = -1};]] },
     { id = "no-file-no-pipe", keys = "no file and no pipe",
       does = "Print the usage as an error, with exit status 2",
       slice = "VT06",
@@ -806,4 +808,10 @@ return {
       file = "src/main.c",
       find = [[.program = "tam-view",]],
       replace = [[.program = "tam-other",]] },
+    { id = "menu-start", keys = "--gui or --tui, without a file",
+      does = "Ask which file to open",
+      test = "menu_start",
+      file = "src/core.c",
+      find = "if (p->no_file)\n        view_ask(",
+      replace = "if (p->no_file && p->layout)\n        view_ask(" },
 }

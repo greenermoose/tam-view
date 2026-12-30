@@ -523,7 +523,7 @@ static int submit_prompt(struct pager *p, const char *text)
 {
     if (p->v.prompt == PROMPT_OPEN_FILE) {
         p->v.prompt = PROMPT_NONE;
-        return open_file(p, text);
+        return p->v.no_file ? view_open_first(&p->v, text) : open_file(p, text);
     }
     return view_ask_text(&p->v, text);
 }
@@ -937,7 +937,7 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
         /* Our signal pipe handles INT, TERM, HUP and QUIT; this covers
          * crashes and an exit that skips the cleanup below. */
         (void)tam_tty_install_restore(&p.tty);
-        if (view_start(&p.v) < 0)
+        if (view_start(&p.v) < 0 || (p.v.ask_label && prompt_line(&p) < 0))
             goto cleanup;
         keys_fd = tam_tui_keys_watch(p.actions);
         result = run(&p, wake[0], keys_fd);

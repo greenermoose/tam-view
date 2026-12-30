@@ -1258,6 +1258,28 @@ static void test_interface_setting(const char *viewer)
     CHECK(window_tried(viewer, "--gui"));
 }
 
+/* Started from a menu: it asks which file to open. */
+static void test_menu_start(const char *viewer)
+{
+    char home[256];
+    CHECK(getcwd(home, sizeof(home)) && setenv("HOME", home, 1) == 0);
+    new_file("a.txt", "one\ntwo\n");
+    const char *const args[] = {"--tui", NULL};
+    struct terminal t = start_argv(viewer, args, -1, -1, "xterm", 8, 60, NULL);
+    bottom(&t, "Open file");
+    press(&t, "absent\r");
+    bottom(&t, "No such file");
+    press(&t, "\017~/a.txt\r");
+    expect(&t, 0, "one");
+    quit(&t);
+
+    /* Text sent to it is still the text to show. */
+    char out[64], err[512];
+    const char *piped[] = {"--tui", NULL};
+    CHECK(run_piped(viewer, piped, "sent\n", out, sizeof(out), err, sizeof(err)) == 0);
+    CHECK(!strcmp(out, "sent\n"));
+}
+
 static const struct {
     const char *name;
     void (*run)(const char *viewer);
@@ -1334,6 +1356,7 @@ static const struct {
     {"opt_tui", test_opt_tui},
     {"opt_gui", test_opt_gui},
     {"interface_setting", test_interface_setting},
+    {"menu_start", test_menu_start},
     // Add new tests above this line.
 };
 

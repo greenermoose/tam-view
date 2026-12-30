@@ -192,6 +192,8 @@ struct view {
     struct tam_position page_target;
     uint64_t remaining;
 
+    bool no_file; /* the page is blank until a file is named */
+
     enum prompt prompt;
     const char *ask_label;  /* set when the front end must read a line */
     const char *ask_submit;
@@ -226,6 +228,8 @@ int view_key(struct view *p, tam_key_event_t key);
 int view_ask(struct view *p, enum prompt prompt, const char *label,
              const char *submit);
 int view_ask_text(struct view *p, const char *text);
+/* The file named where there was none. A bad name leaves a message. */
+int view_open_first(struct view *p, const char *path);
 /* An external link opens on the second press. Anything done in between
  * calls this first and view_key_done last, and so takes the first back. */
 void view_key_begin(struct view *p);

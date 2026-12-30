@@ -2,15 +2,18 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-30, with W33
+Updated: 2026-12-30, with W34
 
 STATE
+
+  0.5.1 on dev (W34): --gui or --tui without a file asks for one, for the
+  menus, and data/tam-view.desktop is installed. Needs libtam 0.61.1.
 
   0.5.0 on dev (W33): the window (plan P07). src/window.c shows the same
   core with tam-atom. Typed in tam-last, tam-view opens a window; --tui,
   -E or interface.ini keep text. Needs libtam 0.61.0 and tam-atom 0.6.33.
-  Do not install it alone: programs that start tam-view in a terminal
-  must first pass on that they are text (Tamlinux slice NB85).
+  Text programs that open files (tam-file, tam-dump) must be rebuilt with
+  libtam 0.61.1 first, or they open windows.
 
   0.4.26 on dev (W32): src/core.c is the viewer without a screen, and
   src/pager.c shows it in a terminal. Nothing changes for the reader.
@@ -141,8 +144,8 @@ STATE
 
 NEXT
 
-  1. Fred's trial of the window (Tamlinux slice NB87), after the menus and
-     tam-open pass the right option (NB85).
+  1. Fred's trial of the window (Tamlinux slice NB87), after the
+     tam-file window (NB86).
   2. Fred's daily-use trial of the file programs (including PDF and Word
      text viewing on the console).
   3. Check reader issues against 0.4.11, included in Tamlinux 0.8.7

@@ -1,0 +1,36 @@
+W34 STARTED FROM A MENU (0.5.1)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the changes.
+
+GUIDANCE
+
+  Fred asked for programs launched "from a Go menu in tam-balm or tam-dock",
+  and approved the plan's step for the menus, .desktop files and tam-open
+  (D368, slice NB85).
+
+DONE
+
+  - tam-view --gui or --tui without a file shows an empty page and asks
+    which file to open. Before, it printed its usage, so a menu entry would
+    have done nothing. A file that cannot be opened leaves a message, and
+    Ctrl+O asks again. Text piped in is shown as before.
+  - ~/ in the name stands for the home folder.
+  - data/tam-view.desktop starts it as a window, also for "Open with" on
+    text and Markdown files.
+  - Text programs built with libtam 0.61.1 pass on that they are text.
+
+CHECKED
+
+  - make test, make sanitize, and make prove with one more entry (121).
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - The name is typed; there is no list of files to choose from. tam-file is
+    for that.

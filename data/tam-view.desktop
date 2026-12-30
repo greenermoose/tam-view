@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=tam-view
+GenericName=File Viewer
+Comment=Read text, Markdown and HTML files
+Exec=tam-view --gui %F
+Icon=text-x-generic
+Terminal=false
+StartupWMClass=org.tamlinux.View
+Categories=Utility;Viewer;
+MimeType=text/plain;text/markdown;
+Keywords=viewer;reader;text;markdown;pager;

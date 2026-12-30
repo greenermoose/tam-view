@@ -48,6 +48,9 @@ TEXT OR A WINDOW
   tam-view --gui README    a window, from any terminal or a menu
   tam-view -E README       text, because -E leaves the page in the terminal
 
+  Without a file, --gui and --tui ask which one to open. The menus start it
+  that way. ~/ stands for your home folder.
+
   To always use text, put this line in ~/.config/tamlinux/interface.ini:
 
     tam-view = tui
@@ -67,7 +70,7 @@ TEXT OR A WINDOW
 BUILD AND TRY
 
   Needs a C17 compiler, Make, tam-atom 0.6.33 or later for the window, and
-  libtam 0.61.0 or later, whose libtam-render archive holds the document
+  libtam 0.61.1 or later, whose libtam-render archive holds the document
   source, layout and Markdown/HTML/Mermaid renderers. LIBTAM_PREFIX and
   ATOM_PREFIX default to $HOME/.local. The binary links only libc and libm;
   tam-atom and the libtam archives are static. make test also opens the
@@ -143,6 +146,7 @@ KEYS
 
 WHERE THINGS ARE
 
+  data/            the .desktop file
   src/, include/   the viewer (core), its text and window front ends
   tests/           core, window, pseudoterminal, and CLI checks
   arch/            how input, layout, and display fit together

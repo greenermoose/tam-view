@@ -507,6 +507,30 @@ static void pipes(void)
     }
 }
 
+/* Opened from a menu, with no file: it asks for one. */
+static void no_file(void)
+{
+    const struct view_options opts = {.page_overlap = 2, .color = true, .ask_file = true};
+    const struct view_input in = {.path = "No file",
+                                  .fd = open("/tmp", O_TMPFILE | O_RDWR | O_CLOEXEC, 0600)};
+    CHECK(in.fd >= 0);
+    CHECK(window_open(&win, atom_win_offscreen(700, 420, 120), &in, 1, opts) == 0);
+    settle();
+    CHECK(atom_find_bar_is_open(win.bar) && win.asking == PROMPT_OPEN_FILE);
+    window_answer(&win, "absent.txt");
+    settle();
+    CHECK(strstr(status(), "No such file") && win.v.no_file && win.v.file_count == 1);
+    press("Down");
+    CHECK(strstr(status(), "No file is open") != NULL);
+    press("Ctrl+O");
+    window_answer(&win, "doc.md");
+    settle();
+    CHECK(!win.v.no_file && !strcmp(win.v.label, "doc.md"));
+    CHECK(!strcmp(top_line(), "A document") && !atom_find_bar_is_open(win.bar));
+    window_close(&win);
+    close(in.fd);
+}
+
 /* A file larger than the reader keeps in mind, and one that is empty. */
 static void sizes(void)
 {
@@ -568,6 +592,7 @@ int main(void)
     window_only();
     changes();
     pipes();
+    no_file();
     sizes();
 
     static const char *const made[] = {"lines.txt", "other.md", "doc.md", "page.html", "wide.c"};

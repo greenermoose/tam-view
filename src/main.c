@@ -4,8 +4,9 @@
 #include <tam_ui.h>
 #include <tam_uni.h>
 #include <tam.h>
-#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 61
-#error "tam-view needs libtam 0.61.0 or later"
+#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 61 || \
+    (TAM_VERSION_MINOR == 61 && TAM_VERSION_PATCH < 1))
+#error "tam-view needs libtam 0.61.1 or later"
 #endif
 
 #include <errno.h>
@@ -13,6 +14,8 @@
 #include <locale.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void usage(FILE *out)
@@ -22,6 +25,7 @@ static void usage(FILE *out)
           "Typed in tam-last, it opens a window. Use --tui for text in the terminal, --gui for a\n"
           "window anywhere, or set tam-view = tui in ~/.config/tamlinux/interface.ini.\n"
           "Use --overlap N or --overlap=N to repeat N displayed rows when paging (default 2).\n"
+          "Without a file, --gui and --tui ask which one to open.\n"
           "Press g for keybindings guide, or q to quit. Use --binds to list active keys.\n", out);
 }
 
@@ -48,9 +52,22 @@ static int diagnostic(const char *context)
     return 1;
 }
 
+/* Whether text is being sent to us, as opposed to a keyboard or nothing. */
+static bool input_given(void)
+{
+    struct stat st;
+    return fstat(STDIN_FILENO, &st) == 0 && !S_ISCHR(st.st_mode);
+}
+
 static int open_input(const char *path, const char **label_out)
 {
-    if (!path || !strcmp(path, "-")) {
+    if (!path) {
+        // No file yet: a blank page, and the viewer asks for one.
+        if (label_out)
+            *label_out = "No file";
+        return memfd_create("tam-view", MFD_CLOEXEC);
+    }
+    if (!strcmp(path, "-")) {
         if (isatty(STDIN_FILENO)) {
             usage(stderr);
             return -2;
@@ -262,8 +279,13 @@ int main(int argc, char **argv)
             };
         }
     }
-    if (file_count == 0)
-        inputs[file_count++] = (struct view_input){.path = "-", .fd = -1};
+    if (file_count == 0) {
+        // A menu starts it with --gui or --tui and no file.
+        opts.ask_file = ask != TAM_UI_AUTO && !input_given() &&
+                        (ask == TAM_UI_GUI || isatty(STDOUT_FILENO));
+        inputs[file_count++] = (struct view_input){
+            .path = opts.ask_file ? NULL : "-", .fd = -1};
+    }
 
     tam_locale_init();
     const char *term = getenv("TERM");

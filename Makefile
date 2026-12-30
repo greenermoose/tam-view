@@ -23,6 +23,8 @@ PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
+APPDIR ?= $(PREFIX)/share/applications
+DESKTOP = tam-view.desktop
 LIBTAM_PREFIX ?= $(HOME)/.local
 ATOM_PREFIX ?= $(LIBTAM_PREFIX)
 ATOM_INCLUDE = $(if $(filter-out $(LIBTAM_PREFIX),$(ATOM_PREFIX)),-I$(ATOM_PREFIX)/include)
@@ -49,7 +51,7 @@ _all:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
-	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 61\n#error libtam 0.61.0 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/reader.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.61.0 or later, and tam-atom 0.6.33 or later' >&2; exit 1; }
+	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 61 || (TAM_VERSION_MINOR == 61 && TAM_VERSION_PATCH < 1))\n#error libtam 0.61.1 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/reader.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.61.1 or later, and tam-atom 0.6.33 or later' >&2; exit 1; }
 
 $(OBJECTS): | libtam-check
 
@@ -128,12 +130,13 @@ install:
 _install:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 	@$(RUN_STAGE) "Install tam-view" install -Dm755 $(BUILD)/tam-view $(DESTDIR)$(BINDIR)/tam-view
+	@$(RUN_STAGE) "Install the menu entry" install -Dm644 data/$(DESKTOP) $(DESTDIR)$(APPDIR)/$(DESKTOP)
 
 uninstall:
 	+@$(RUN_SESSION) "tam-view: uninstall" $(MAKE) --no-print-directory _uninstall
 
 _uninstall:
-	@$(RUN_STAGE) "Uninstall tam-view" rm -f $(DESTDIR)$(BINDIR)/tam-view
+	@$(RUN_STAGE) "Uninstall tam-view" rm -f $(DESTDIR)$(BINDIR)/tam-view $(DESTDIR)$(APPDIR)/$(DESKTOP)
 
 clean:
 	+@$(RUN_SESSION) "tam-view: clean" $(MAKE) --no-print-directory _clean

@@ -397,6 +397,8 @@ const char *view_notice(struct view *p, int page_state)
         message = ":";
     } else if (p->job == JOB_SEARCH) {
         message = "Searching... (Esc cancels)";
+    } else if (!message && p->no_file) {
+        message = "No file is open";
     } else if (!message && p->files[p->file_index].watch_unavailable) {
         message = "File unavailable (waiting for it to return)";
     } else if (!message && p->following) {
@@ -886,6 +888,42 @@ static ssize_t find_or_add_file(struct view *p, const char *path)
     return (ssize_t)idx;
 }
 
+/* Take back a file that find_or_add_file added. */
+static void forget_file(struct view *p, size_t index, size_t previous_count)
+{
+    if (index != previous_count || p->file_count <= previous_count)
+        return;
+    if (p->files[index].own_path)
+        free((void *)p->files[index].path);
+    p->file_count = previous_count;
+}
+
+int view_open_first(struct view *p, const char *path)
+{
+    const char *home = getenv("HOME");
+    char full[4096];
+    bool at_home = path[0] == '~' && path[1] == '/' && home && *home;
+    int length = snprintf(full, sizeof(full), "%s%s", at_home ? home : "",
+                          at_home ? path + 1 : path);
+    if (length <= 0)
+        return 0;
+    if ((size_t)length >= sizeof(full)) {
+        p->message = "The file name is too long";
+        return 0;
+    }
+    size_t previous_count = p->file_count;
+    ssize_t index = find_or_add_file(p, full);
+    if (index < 0)
+        return 0;
+    if (switch_file(p, (size_t)index) < 0) {
+        forget_file(p, (size_t)index, previous_count);
+        return 0;
+    }
+    p->no_file = false;
+    p->cli_file_count = 0; // the blank page is not one of the files
+    return 0;
+}
+
 int view_follow_link(struct view *p)
 {
     const struct tam_render_links *lk = view_links(p);
@@ -964,11 +1002,7 @@ int view_follow_link(struct view *p)
             p->history[0] = oldest;
             p->history_count++;
         }
-        if ((size_t)target_idx == prev_count && p->file_count > prev_count) {
-            if (p->files[target_idx].own_path)
-                free((void *)p->files[target_idx].path);
-            p->file_count = prev_count;
-        }
+        forget_file(p, (size_t)target_idx, prev_count);
         return 0;
     }
     if (frag[0])
@@ -2061,6 +2095,7 @@ int view_open(struct view *p, const struct view_input *inputs, size_t count,
         .file_count = count,
         .file_cap = count,
         .cli_file_count = count,
+        .no_file = opts.ask_file,
         .focused_link = -1,
         .opts = opts,
         .label = files[0].path,
@@ -2077,6 +2112,8 @@ int view_start(struct view *p)
     ensure_rendered(p, &p->files[0]);
     use_source(p, &p->files[0]);
     view_catch_link(p, 1);
+    if (p->no_file)
+        view_ask(p, PROMPT_OPEN_FILE, "Open file", "Open");
     return 0;
 }
 

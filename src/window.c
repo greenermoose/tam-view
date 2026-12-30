@@ -219,7 +219,9 @@ static void show_title(struct window *w)
     struct view *v = &w->v;
     char name[SEARCH_SIZE], title[SEARCH_SIZE + 64];
     tam_render_label(name, sizeof(name), 200, v->label);
-    if (v->cli_file_count > 1 && v->file_index < v->cli_file_count)
+    if (v->no_file)
+        snprintf(title, sizeof(title), "tam-view");
+    else if (v->cli_file_count > 1 && v->file_index < v->cli_file_count)
         snprintf(title, sizeof(title), "%s (%zu of %zu) - tam-view", name,
                  v->file_index + 1, v->cli_file_count);
     else
@@ -459,7 +461,12 @@ void window_answer(struct window *w, const char *text)
     v->prompt = w->asking;
     if (w->asking == PROMPT_OPEN_FILE) {
         v->prompt = PROMPT_NONE;
-        open_file(w, text);
+        if (!v->no_file)
+            open_file(w, text);
+        else if (view_open_first(v, text) < 0)
+            finish(w, errno);
+        else
+            show_title(w);
     } else {
         if (w->asking != PROMPT_GO_TO_LINE && *text)
             snprintf(w->find, sizeof(w->find), "%s", text);
@@ -797,6 +804,15 @@ static void after_layout(void *data)
     update(w);
 }
 
+static void ask_first(void *data)
+{
+    struct window *w = data;
+    if (w->over || !w->v.ask_label)
+        return;
+    ask(w);
+    update(w);
+}
+
 static void on_layout(atom_widget *win, int width, void *data)
 {
     (void)win;
@@ -813,6 +829,8 @@ static void on_columns(void *data, int columns)
     w->laying_out = true;
     if ((w->started ? view_resized(v) : view_start(v)) < 0)
         finish(w, errno);
+    if (v->ask_label) /* the bar opens after this layout */
+        atom_loop_defer(atom_main_loop(), ask_first, w);
     w->started = true;
     v->dirty = true;
     if (!w->over)
@@ -892,6 +910,7 @@ void window_close(struct window *w)
     tam_loop_defer_cancel(loop, work_on, w);
     tam_loop_defer_cancel(loop, after_layout, w);
     tam_loop_defer_cancel(loop, open_menu, w);
+    tam_loop_defer_cancel(loop, ask_first, w);
     tam_watch_free(w->watch);
     free(w->real);
     atom_del(w->win);

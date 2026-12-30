@@ -59,6 +59,7 @@ struct view_options {
     bool linux_vt;
     bool quit_at_eof;
     bool no_watch;
+    bool ask_file; /* nothing to show yet: ask which file to open */
 };
 
 enum view_doc_kind {
