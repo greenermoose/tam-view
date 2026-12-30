@@ -46,9 +46,13 @@ static void test_reload_keys(const char *viewer)
     press(&t, "\033[17~"); /* F6 reloads instead of quitting. */
     bottom(&t, "tam-view.keys:1");
     CHECK(unlink("tamlinux/keys/tam-view.keys") == 0);
+    press(&t, "\033[17~"); /* The failed reload left F6 bound to reload-keys. */
+    bottom(&t, "Keys reloaded");
+    press(&t, "k");
+    expect(&t, 0, "one");
     press(&t, "\005reload\r");
     bottom(&t, "Keys reloaded");
-    CHECK(contains(&t, 0, "two"));
+    CHECK(contains(&t, 0, "one"));
     quit(&t);
 }
 
