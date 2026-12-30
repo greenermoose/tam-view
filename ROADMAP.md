@@ -3,7 +3,7 @@
 `tam-view` is Tamlinux's terminal text, Markdown, HTML, and Mermaid
 viewer, written in C17 on top of `libtam`.
 
-- **Current version:** `0.4.24` (branch `dev`)
+- **Current version:** `0.4.25` (branch `dev`)
 - **Progress:** PH01 to PH06 done
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
@@ -79,6 +79,9 @@ controls from libtam 0.47.1. Open File returns to the same page after
 `tam-open` exits. The [key migration](keys/keybindings.md) records the
 changed shortcuts. 0.4.23 adopts the unified footer layout and passed the
 terminal trial.
+
+0.4.25 adds live reload of shared key files from Commands or
+`tam-keys reload tam-view` while keeping the current page.
 
 ## PDF and Word text on the console
 

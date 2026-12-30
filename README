@@ -1,5 +1,7 @@
 TAM-VIEW - A TERMINAL FILE VIEWER
 
+Follows the tam-idol 1.17.1 standard.
+
 tam-view reads text files and piped input. It borrows its navigation
 from less and leaves the last page visible when you press q. At end of
 file it shows a message and waits for q (pass -E / --quit-at-eof to

@@ -6,7 +6,7 @@
 
 #define VIEW_CONTEXT "pager"
 
-tam_tui_actions_t *view_actions(bool user);
+tam_tui_actions_t *view_actions(char *err, size_t cap);
 bool view_action_key(const tam_tui_event_t *event, tam_key_event_t *key);
 int view_print_binds(FILE *out);
 

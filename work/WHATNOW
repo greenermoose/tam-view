@@ -2,9 +2,12 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-29, with W30
+Updated: 2026-12-29, with W31
 
 STATE
+
+  0.4.25 on dev (W31): reload shared key files while reading. Reload
+  reports errors and keeps the page in place. Tests and key audit pass.
 
   0.4.24 on dev (W30): PDF and Word (.docx) text viewing on the console
   and terminal via tam-glot + libtam-render. Detects PDF and Word files

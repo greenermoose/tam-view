@@ -23,6 +23,35 @@ static void test_smoke(const char *viewer)
     quit(&t);
 }
 
+static void test_reload_keys(const char *viewer)
+{
+    char dir[PATH_MAX];
+    CHECK(getcwd(dir, sizeof(dir)));
+    CHECK(setenv("XDG_CONFIG_HOME", dir, 1) == 0);
+    CHECK(setenv("XDG_RUNTIME_DIR", dir, 1) == 0);
+    CHECK(mkdir("tamlinux", 0700) == 0);
+    CHECK(mkdir("tamlinux/keys", 0700) == 0);
+    new_file("a.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n"
+                      "nine\nten\neleven\ntwelve\n");
+    struct terminal t = OPEN(viewer, "a.txt");
+    expect(&t, 0, "one");
+    press(&t, "j");
+    expect(&t, 0, "two");
+    new_file("tamlinux/keys/tam-view.keys", "bind tam-view F6 quit\n"
+                                            "bind tam-view F6 reload-keys\n");
+    new_file("tamlinux/keys-reload/tam-view", "");
+    bottom(&t, "Keys reloaded");
+    CHECK(contains(&t, 0, "two"));
+    new_file("tamlinux/keys/tam-view.keys", "incorrect\n");
+    press(&t, "\033[17~"); /* F6 reloads instead of quitting. */
+    bottom(&t, "tam-view.keys:1");
+    CHECK(unlink("tamlinux/keys/tam-view.keys") == 0);
+    press(&t, "\005reload\r");
+    bottom(&t, "Keys reloaded");
+    CHECK(contains(&t, 0, "two"));
+    quit(&t);
+}
+
 /* Example for a key: open a file, press the key, wait for the result. The
  * footer names the link that is chosen. */
 static void test_link_tab(const char *viewer)
@@ -1152,6 +1181,7 @@ static const struct {
     void (*run)(const char *viewer);
 } TESTS[] = {
     {"smoke", test_smoke},
+    {"reload_keys", test_reload_keys},
     {"link_tab", test_link_tab},
     {"colon_unknown", test_colon_unknown},
     {"option_unknown", test_option_unknown},

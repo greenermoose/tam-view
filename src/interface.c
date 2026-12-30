@@ -6,6 +6,7 @@ static const tam_tui_action_t commands[] = {
     {"guidance", "Guide", {"g", "Ctrl+G", "h"}, TAM_TUI_HINT},
     {"quit", "Quit", {"q", "Ctrl+Q"}, TAM_TUI_HINT},
     {"execute", "Commands", {"Ctrl+E"}, TAM_TUI_HINT},
+    {"reload-keys", "Reload keys", {NULL}, 0},
     {"open", "Open File", {"Ctrl+O"}, TAM_TUI_MENU},
     {"cancel", "Cancel", {"Escape"}, 0},
     {"pause", "Pause", {"Ctrl+P"}, 0},
@@ -38,7 +39,7 @@ static const tam_tui_action_t commands[] = {
     {"color", "Toggle color", {"C"}, 0},
 };
 
-tam_tui_actions_t *view_actions(bool user)
+tam_tui_actions_t *view_actions(char *err, size_t cap)
 {
     tam_tui_actions_t *actions = tam_tui_actions_new("tam-view");
     if (!actions)
@@ -46,7 +47,7 @@ tam_tui_actions_t *view_actions(bool user)
     if (tam_tui_actions_add(actions, VIEW_CONTEXT, commands,
                             sizeof(commands) / sizeof(*commands)) < 0)
         goto fail;
-    if (tam_tui_actions_load(actions, user, NULL, NULL, 0) < 0) {
+    if (tam_tui_actions_load(actions, true, NULL, err, cap) < 0) {
         char key[64];
         if (!tam_tui_actions_key(actions, VIEW_CONTEXT, "quit", key, sizeof key))
             goto fail;
@@ -93,7 +94,10 @@ static int write_binds(void *ctx, const char *bytes, size_t len)
 
 int view_print_binds(FILE *out)
 {
-    tam_tui_actions_t *actions = view_actions(true);
+    char err[256] = "";
+    tam_tui_actions_t *actions = view_actions(err, sizeof(err));
+    if (err[0])
+        fprintf(stderr, "tam-view: %s\n", err);
     if (!actions)
         return -1;
     int rc = tam_tui_actions_binds(actions, write_binds, out);

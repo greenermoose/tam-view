@@ -23,6 +23,19 @@ Run `tam-view --binds` to print the effective bindings.
 
 The other pager keys are listed in the [README](../README).
 
+## Your own keys
+
+Put bindings in `~/.config/tamlinux/keys/tam-view.keys`. For example:
+
+```text
+include standard
+bind tam-view F6 reload-keys
+```
+
+The last definition of a key wins. Use **Reload keys** in `Ctrl+E` or
+run `tam-keys reload tam-view` to apply changes while reading. The viewer
+keeps your place. A key file error leaves the previous keys in effect.
+
 ## Migration in 0.4.22
 
 | Old key | Use |

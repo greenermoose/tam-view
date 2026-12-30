@@ -1,0 +1,25 @@
+W31 RELOAD SHARED KEYS WHILE READING
+
+Date: 2026-12-29
+AI harness: Codex CLI 0.180.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "2. Migrate and verify each program"
+
+DONE
+
+  - Added Reload keys and a watch for tam-keys reload tam-view. Reload
+    preserves the current page and reports a malformed file.
+  - The PTY test exercises both reload routes, last definition wins,
+    and the old map still working after a malformed edit.
+  - make test, make sanitize and the stock key audit passed.
+
+FAILED
+
+  - Nothing outstanding in the automated checks.
+
+HANDOFF
+
+  - Try reloading a key while reading a document in 0.4.25.

@@ -2596,6 +2596,17 @@ static int point(struct pager *p, const tam_tui_event_t *event)
     return 0;
 }
 
+static void reload_keys(struct pager *p)
+{
+    if (tam_tui_actions_reload(p->actions, p->message_buf,
+                               sizeof(p->message_buf)) == 0) {
+        p->message = "Keys reloaded";
+    } else {
+        p->message = p->message_buf[0] ? p->message_buf : "Could not reload keys";
+    }
+    p->dirty = true;
+}
+
 static int handle_event(struct pager *p, const tam_tui_event_t *event)
 {
     p->dirty = true;
@@ -2616,6 +2627,10 @@ static int handle_event(struct pager *p, const tam_tui_event_t *event)
             return tam_tui_help(p->ui);
         if (!strcmp(id, "execute"))
             return tam_tui_menu(p->ui, true);
+        if (!strcmp(id, "reload-keys")) {
+            reload_keys(p);
+            return 0;
+        }
         if (!strcmp(id, "open"))
             return prompt_for(p, OPEN_FILE, "Open file", "Open");
         if (!strcmp(id, "go-to-line"))
@@ -2664,7 +2679,7 @@ static int64_t monotonic_ms(void)
     return tam_monotonic_ms();
 }
 
-static int run(struct pager *p, int wake)
+static int run(struct pager *p, int wake, int keys_fd)
 {
     int64_t watch_due = 0;
     while (!p->quit) {
@@ -2726,7 +2741,8 @@ static int run(struct pager *p, int wake)
         struct pollfd fds[] = {
             {.fd = wake, .events = POLLIN},
             {.fd = p->tty.in_fd, .events = POLLIN},
-            {.fd = pump ? current_file->source.input : -1, .events = POLLIN}
+            {.fd = pump ? current_file->source.input : -1, .events = POLLIN},
+            {.fd = keys_fd, .events = POLLIN}
         };
         bool scanning = p->job != IDLE && job_state != TAM_RENDER_WAIT;
         int timeout = scanning ? 0
@@ -2772,6 +2788,11 @@ static int run(struct pager *p, int wake)
             char bytes[64];
             while (read(wake, bytes, sizeof(bytes)) > 0)
                 continue;
+            continue;
+        }
+        if (fds[3].revents & POLLIN) {
+            if (tam_tui_keys_signaled(p->actions, keys_fd))
+                reload_keys(p);
             continue;
         }
         if (fds[1].revents) {
@@ -2888,6 +2909,7 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
     };
     p.search.hit = -1;
     int wake[2] = {-1, -1};
+    int keys_fd = -1;
     int result = -1;
     if (tam_tty_open(&p.tty, tty, STDOUT_FILENO) < 0 ||
         !p.tty.interactive) {
@@ -2921,9 +2943,11 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
         .ctx = &p,
     };
     p.ui = tam_tui_open(&ui_options);
-    p.actions = view_actions(true);
+    p.actions = view_actions(p.message_buf, sizeof(p.message_buf));
     if (!p.ui || !p.actions)
         goto cleanup;
+    if (p.message_buf[0])
+        p.message = p.message_buf;
     tam_tui_use(p.ui, p.actions, VIEW_CONTEXT);
 
     if (size_view(&p) == 0 && signal_pipe(wake) == 0 &&
@@ -2938,7 +2962,8 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
         ensure_rendered(&p, &p.files[0]);
         p.source = active_source(&p.files[0]);
         catch_link_on_attn(&p, 1);
-        result = run(&p, wake[0]);
+        keys_fd = tam_tui_keys_watch(p.actions);
+        result = run(&p, wake[0], keys_fd);
         if (result < 0 && p.current.valid) {
             int error = errno;
             (void)output(&p, "\r\033[K");
@@ -2955,6 +2980,8 @@ cleanup:;
     tam_tty_close(&p.tty);
     tam_tui_close(p.ui);
     tam_tui_actions_free(p.actions);
+    if (keys_fd >= 0)
+        close(keys_fd);
     wake_fd = -1;
     for (int i = 0; i < 2; i++)
         if (wake[i] >= 0)
