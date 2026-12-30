@@ -15,7 +15,7 @@
 struct window {
     struct view v;
     struct view_layout layout;
-    atom_widget *win, *reader, *bar, *status;
+    atom_widget *win, *header, *reader, *bar, *status;
     tam_tui_actions_t *actions;
     tam_tui_press_t press;
     int keys_fd;

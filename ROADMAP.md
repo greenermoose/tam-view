@@ -4,7 +4,7 @@
 terminal or in a window. It is written in C17 on top of `libtam` and
 `tam-atom`.
 
-- **Current version:** `0.5.1` (branch `dev`)
+- **Current version:** `0.5.2` (branch `dev`)
 - **Progress:** PH01 to PH06 done, PH07 waits for Fred's trial
 - **Versioning:** Semantic versioning; during 0.x, minor marks a phase and
   patch marks milestones or fixes within it.
@@ -80,7 +80,8 @@ terminal or in a window. It is written in C17 on top of `libtam` and
 | --- | --- | --- |
 | **0.4.26** | A core without a screen, and the text front end | Done (2026-12-30) |
 | **0.5.0** | The window, `--gui`, `--tui` and the setting | Done in source (2026-12-30), waits for Fred's trial |
-| **0.5.1** | Started from a menu it asks for a file, and it has a `.desktop` file | Done in source (2026-12-30), waits for Fred's trial |
+| **0.5.1** | Started from a menu it asks for a file, and it has a `.desktop` file | Done in source (2026-12-30), accepted by Fred |
+| **0.5.2** | The standard window header, with a close X | Done (2026-12-30) |
 
 ## Shared terminal interface
 

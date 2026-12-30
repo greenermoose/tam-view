@@ -220,13 +220,15 @@ static void show_title(struct window *w)
     char name[SEARCH_SIZE], title[SEARCH_SIZE + 64];
     tam_render_label(name, sizeof(name), 200, v->label);
     if (v->no_file)
-        snprintf(title, sizeof(title), "tam-view");
-    else if (v->cli_file_count > 1 && v->file_index < v->cli_file_count)
-        snprintf(title, sizeof(title), "%s (%zu of %zu) - tam-view", name,
+        name[0] = '\0';
+    else if (v->cli_file_count > 1 && v->file_index < v->cli_file_count) {
+        size_t used = strlen(name);
+        snprintf(name + used, sizeof(name) - used, " (%zu of %zu)",
                  v->file_index + 1, v->cli_file_count);
-    else
-        snprintf(title, sizeof(title), "%s - tam-view", name);
+    }
+    snprintf(title, sizeof(title), "%s%stam-view", name, name[0] ? " - " : "");
     atom_win_title_set(w->win, title);
+    atom_win_header_subject_set(w->header, name);
 }
 
 /* Put the core's place on the screen. */
@@ -875,10 +877,11 @@ int window_open(struct window *w, atom_widget *win,
     atom_expand(box, 1, 1);
     atom_box_padding_set(box, 0);
     atom_box_spacing_set(box, 0);
+    w->header = atom_win_header_add(box, "tam-view", VIEW_VERSION);
     w->reader = atom_reader_add(box, &reader);
     w->bar = atom_find_bar_add(box, &bar);
     w->status = atom_status_add(box);
-    if (!w->reader || !w->bar || !w->status ||
+    if (!w->header || !w->reader || !w->bar || !w->status ||
         atom_on(w->reader, ATOM_CHANGED, on_scroll, w) != 0 ||
         atom_on(win, ATOM_CLOSE, on_close, w) != 0) {
         errno = ENOMEM;

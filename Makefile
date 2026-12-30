@@ -51,7 +51,7 @@ _all:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
-	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 61 || (TAM_VERSION_MINOR == 61 && TAM_VERSION_PATCH < 1))\n#error libtam 0.61.1 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/reader.h>\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.61.1 or later, and tam-atom 0.6.33 or later' >&2; exit 1; }
+	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 61 || (TAM_VERSION_MINOR == 61 && TAM_VERSION_PATCH < 1))\n#error libtam 0.61.1 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/ui.h>\n__typeof__(atom_win_header_add) *header;\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.61.1 or later, and tam-atom 0.6.35 or later' >&2; exit 1; }
 
 $(OBJECTS): | libtam-check
 
@@ -62,8 +62,8 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
 
-$(BUILD)/main.o $(BUILD)/pager.o: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
-$(BUILD)/main.o $(BUILD)/pager.o: VERSION
+$(BUILD)/main.o $(BUILD)/pager.o $(BUILD)/window.o: CPPFLAGS += -DVIEW_VERSION='"$(VERSION)"'
+$(BUILD)/main.o $(BUILD)/pager.o $(BUILD)/window.o: VERSION
 
 # The same viewer, looking at a watched file every 60 ms (more than the 50 ms
 # it gives a lone Esc).

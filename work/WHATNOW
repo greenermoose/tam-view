@@ -2,9 +2,12 @@ WHATNOW
 
 Read this first at the start of a tam-view work session.
 
-Updated: 2026-12-30, with W34
+Updated: 2026-12-30, with W35
 
 STATE
+
+  0.5.2 on dev (W35): the window starts with the standard header (name,
+  version, close X) from tam-atom 0.6.35, which it now needs.
 
   0.5.1 on dev (W34): --gui or --tui without a file asks for one, for the
   menus, and data/tam-view.desktop is installed. Needs libtam 0.61.1.

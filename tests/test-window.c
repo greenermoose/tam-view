@@ -10,6 +10,10 @@
 #include <tam_time.h>
 #include <unistd.h>
 
+/* tam-atom's hooks for tests: the pointer, as the compositor sends it. */
+void atom__test_pointer(atom_widget *root, double x, double y);
+void atom__test_button(atom_widget *root, bool pressed);
+
 static int checks, failed;
 #define CHECK(c) do { checks++; if (!(c)) { failed++; \
     fprintf(stderr, "test-window.c:%d: %s\n", __LINE__, #c); } } while (0)
@@ -532,6 +536,23 @@ static void no_file(void)
 }
 
 /* A file larger than the reader keeps in mind, and one that is empty. */
+/* The header names the program and the file, and its X closes. */
+static void header(void)
+{
+    static const char *const paths[] = {"lines.txt", "other.md"};
+    open_both(paths, 2, 700, 400, 120);
+    settle();
+    CHECK(strcmp(atom_win_header_subject_get(win.header), "lines.txt (1 of 2)") == 0);
+    struct atom_rect g = atom_geometry(atom_win_header_close_get(win.header));
+    CHECK(!win.over);
+    atom__test_pointer(win.win, g.x + g.w / 2, g.y + g.h / 2);
+    atom__test_button(win.win, true);
+    atom__test_button(win.win, false);
+    settle();
+    CHECK(win.over);
+    close_both();
+}
+
 static void sizes(void)
 {
     FILE *f = fopen("big.log", "w");
@@ -593,6 +614,7 @@ int main(void)
     changes();
     pipes();
     no_file();
+    header();
     sizes();
 
     static const char *const made[] = {"lines.txt", "other.md", "doc.md", "page.html", "wide.c"};
