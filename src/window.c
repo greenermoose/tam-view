@@ -566,8 +566,10 @@ static void on_keys_file(int fd, unsigned events, void *data)
 {
     (void)events;
     struct window *w = data;
-    if (tam_tui_keys_signaled(w->actions, fd))
+    if (tam_tui_keys_signaled(w->actions, fd)) {
         reload_keys(w);
+        atom_guide_refresh(w->reader);
+    }
     update(w);
 }
 
@@ -659,11 +661,19 @@ static void core_key(struct window *w, tam_key_event_t key)
 static void act(struct window *w, const char *id, tam_key_event_t key)
 {
     struct view *v = &w->v;
+    if (id && !strcmp(id, "guidance")) {
+        atom_guide_open(w->reader, &(tam_guide_t){
+            .program = "tam-view", .version = VIEW_VERSION,
+            .context = "Reading a document",
+            .intro = "Scroll to read. Use Find to locate a word, or select text to copy it.",
+            .actions = w->actions, .view = VIEW_CONTEXT, .window_view = VIEW_WINDOW_CONTEXT });
+        return;
+    }
     take_place(w);
     view_key_begin(v);
     if (id && zoom(w, id)) {
         ;
-    } else if (id && (!strcmp(id, "execute") || !strcmp(id, "guidance"))) {
+    } else if (id && !strcmp(id, "execute")) {
         open_commands(w, true);
     } else if (id && !strcmp(id, "reload-keys")) {
         reload_keys(w);
@@ -690,6 +700,11 @@ static void act(struct window *w, const char *id, tam_key_event_t key)
     update(w);
 }
 
+static void request_guide(void *data)
+{
+    window_action(data, "guidance");
+}
+
 void window_action(struct window *w, const char *id)
 {
     act(w, id, (tam_key_event_t){0});
@@ -706,7 +721,7 @@ bool window_key(void *data, const tam_key_event_t *key)
         const char *id = key->mods & TAM_MOD_CTRL
                          ? tam_tui_actions_lookup(w->actions, VIEW_CONTEXT, key) : NULL;
         if (id && (!strcmp(id, "copy") || !strcmp(id, "quit") || !strcmp(id, "guidance"))) {
-            v->prompt = PROMPT_NONE;
+            if (strcmp(id, "guidance")) v->prompt = PROMPT_NONE;
             act(w, id, *key);
         } else {
             act(w, NULL, *key);
@@ -879,6 +894,7 @@ int window_open(struct window *w, atom_widget *win,
     atom_box_spacing_set(box, 0);
     w->header = atom_win_header_add(box, "tam-view", VIEW_VERSION);
     w->reader = atom_reader_add(box, &reader);
+    atom_guide_bind(box, request_guide, w);
     w->bar = atom_find_bar_add(box, &bar);
     w->status = atom_status_add(box);
     if (!w->header || !w->reader || !w->bar || !w->status ||

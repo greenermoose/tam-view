@@ -70,7 +70,7 @@ TEXT OR A WINDOW
 BUILD AND TRY
 
   Needs a C17 compiler, Make, tam-atom 0.6.33 or later for the window, and
-  libtam 0.61.1 or later, whose libtam-render archive holds the document
+  libtam 0.64.0 or later, whose libtam-render archive holds the document
   source, layout and Markdown/HTML/Mermaid renderers. LIBTAM_PREFIX and
   ATOM_PREFIX default to $HOME/.local. The binary links only libc and libm;
   tam-atom and the libtam archives are static. make test also opens the

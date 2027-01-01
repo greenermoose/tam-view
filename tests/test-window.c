@@ -403,7 +403,7 @@ static void window_only(void)
     press("Ctrl+C");
     CHECK(win.v.message && strstr(win.v.message, "current line"));
 
-    /* The guide and the commands are one list. Pausing does nothing. */
+    /* Guide consumes program shortcuts. Pausing does nothing. */
     press("g");
     press("Ctrl+P");
     CHECK(!win.v.pause && !win.over);

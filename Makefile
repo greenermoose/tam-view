@@ -51,7 +51,7 @@ _all:
 	+@$(RUN_STAGE) "Build tam-view" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-view
 
 libtam-check:
-	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 61 || (TAM_VERSION_MINOR == 61 && TAM_VERSION_PATCH < 1))\n#error libtam 0.61.1 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/ui.h>\n__typeof__(atom_win_header_add) *header;\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.61.1 or later, and tam-atom 0.6.35 or later' >&2; exit 1; }
+	@printf '#include <tam.h>\n#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 64)\n#error libtam 0.64.0 or later required\n#endif\n#include <tam_render.h>\n#include <tam_tui.h>\n#include <atom/ui.h>\n#include <atom/bars.h>\n__typeof__(atom_win_header_add) *header;\n__typeof__(atom_guide_open) *guide;\n' | $(CC) $(CPPFLAGS) -x c -fsyntax-only - || { echo 'tam-view requires libtam 0.64.0 or later, and tam-atom 0.6.40 or later' >&2; exit 1; }
 
 $(OBJECTS): | libtam-check
 

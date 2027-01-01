@@ -786,7 +786,8 @@ static int run(struct pager *p, int wake, int keys_fd)
             {.fd = wake, .events = POLLIN},
             {.fd = p->tty.in_fd, .events = POLLIN},
             {.fd = pump ? current_file->source.input : -1, .events = POLLIN},
-            {.fd = keys_fd, .events = POLLIN}
+            {.fd = keys_fd, .events = POLLIN},
+            {.fd = p->tty.guide_fd, .events = POLLIN}
         };
         bool scanning = p->v.job != JOB_IDLE && job_state != TAM_RENDER_WAIT;
         int timeout = scanning ? 0
@@ -833,6 +834,10 @@ static int run(struct pager *p, int wake, int keys_fd)
             while (read(wake, bytes, sizeof(bytes)) > 0)
                 continue;
             continue;
+        }
+        if ((fds[4].revents & POLLIN) && tam_tty_guide_take(&p->tty)) {
+            tam_tui_feed(p->ui, "\x07", 1);
+            p->v.dirty = true;
         }
         if (fds[3].revents & POLLIN) {
             if (tam_tui_keys_signaled(p->actions, keys_fd))
@@ -923,6 +928,8 @@ int view_interactive(const struct view_input *inputs, size_t count, int tty,
         .ctx = &p,
     };
     p.ui = tam_tui_open(&ui_options);
+    tam_tui_guide_context(p.ui, "Reading a document",
+        "Scroll to read. Use Find to locate a word.");
     p.actions = view_actions(p.v.message_buf, sizeof(p.v.message_buf));
     if (!p.ui || !p.actions)
         goto cleanup;

@@ -6,6 +6,8 @@ Updated: 2026-12-30, with W35
 
 STATE
 
+  0.5.3 on dev (W36): g and Ctrl+G open the shared Guide, apart from Commands (Ctrl+E).
+
   0.5.2 on dev (W35): the window starts with the standard header (name,
   version, close X) from tam-atom 0.6.35, which it now needs.
 
